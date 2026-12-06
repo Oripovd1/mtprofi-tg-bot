@@ -1,0 +1,110 @@
+name: Deploy
+
+# Called by CI after every green push to main (builds and deploys that commit).
+# Run it by hand with the full SHA of an earlier commit to roll back: the image for
+# that commit is already in the registry, so nothing is rebuilt.
+
+on:
+  workflow_call:
+    inputs:
+      image_tag:
+        description: Full commit SHA to deploy
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Full 40-char commit SHA whose image is already in ACR (rollback / redeploy)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  IMAGE_NAME: mtprofi-tg-bot
+  IMAGE_TAG: ${{ inputs.image_tag }}
+  ACR_NAME: ${{ vars.ACR_NAME }}
+  RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+  CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Validate image tag
+        run: |
+          if [[ ! "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::image_tag must be a full 40-char commit SHA, got '$IMAGE_TAG'"
+            exit 1
+          fi
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check whether the image exists
+        id: image
+        run: |
+          if az acr manifest show --registry "$ACR_NAME" --name "$IMAGE_NAME:$IMAGE_TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Refuse to rebuild on manual runs
+        if: steps.image.outputs.exists == 'false' && github.event_name == 'workflow_dispatch'
+        run: |
+          echo "::error::$IMAGE_NAME:$IMAGE_TAG is not in $ACR_NAME. Manual runs only redeploy images CI already built."
+          exit 1
+
+      - uses: actions/checkout@v7
+        if: steps.image.outputs.exists == 'false'
+        with:
+          ref: ${{ inputs.image_tag }}
+
+      - name: Build and push image
+        if: steps.image.outputs.exists == 'false'
+        run: |
+          az acr login --name "$ACR_NAME"
+          ref="$ACR_NAME.azurecr.io/$IMAGE_NAME:$IMAGE_TAG"
+          docker build --tag "$ref" .
+          docker push "$ref"
+
+      - name: Update Container App
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          az containerapp update \
+            --name "$CONTAINER_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --image "$ACR_NAME.azurecr.io/$IMAGE_NAME:$IMAGE_TAG" \
+            --min-replicas 1 \
+            --max-replicas 1 \
+            --output none
+
+      - name: Wait for the new revision and check /health
+        run: |
+          app() { az containerapp show --name "$CONTAINER_APP" --resource-group "$RESOURCE_GROUP" --query "$1" --output tsv; }
+          latest=$(app properties.latestRevisionName)
+          for _ in $(seq 1 40); do
+            ready=$(app properties.latestReadyRevisionName)
+            if [[ "$ready" == "$latest" ]]; then
+              fqdn=$(app properties.configuration.ingress.fqdn)
+              curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors "https://$fqdn/health"
+              echo
+              echo "Revision $latest is ready and healthy."
+              exit 0
+            fi
+            echo "Waiting for $latest (ready: ${ready:-none})..."
+            sleep 15
+          done
+          echo "::error::Revision $latest did not become ready in 10 minutes. Roll back by running this workflow with the previous commit SHA."
+          exit 1

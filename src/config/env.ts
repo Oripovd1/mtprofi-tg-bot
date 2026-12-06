@@ -12,7 +12,7 @@ const AllowedGroupIdsSchema = z
 
     if (parts.length === 0) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'must contain at least one Telegram group ID',
       });
       return z.NEVER;
@@ -22,7 +22,7 @@ const AllowedGroupIdsSchema = z
     for (const part of parts) {
       if (!/^-?\d+$/.test(part)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: 'every group ID must be an integer',
         });
         return z.NEVER;
@@ -30,7 +30,7 @@ const AllowedGroupIdsSchema = z
       const parsed = Number(part);
       if (!Number.isSafeInteger(parsed)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: 'group ID out of safe integer range',
         });
         return z.NEVER;
@@ -48,20 +48,20 @@ const RawEnvSchema = z.object({
   ERP_API_BASE_URL: z
     .string()
     .trim()
-    .url('must be a valid URL')
+    .pipe(z.url({ error: 'must be a valid URL' }))
     .transform((url) => url.replace(/\/+$/, '')),
   ERP_API_TOKEN: z.string().trim().min(1, 'is required'),
   AZURE_OPENAI_ENDPOINT: z
     .string()
     .trim()
-    .url('must be a valid URL')
+    .pipe(z.url({ error: 'must be a valid URL' }))
     .transform((url) => url.replace(/\/+$/, '')),
   AZURE_OPENAI_API_KEY: z.string().trim().min(1, 'is required'),
   AZURE_OPENAI_DEPLOYMENT: z.string().trim().min(1, 'is required'),
   AZURE_OPENAI_API_VERSION: z.string().trim().min(1).default('2024-10-21'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   TZ: z.string().trim().min(1).default('Asia/Tashkent'),
-  DRAFT_TTL_HOURS: z.coerce.number().positive().finite().default(24),
+  DRAFT_TTL_HOURS: z.coerce.number().positive().default(24),
 });
 
 export interface AppConfig {

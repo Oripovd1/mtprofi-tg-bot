@@ -52,7 +52,3 @@ curl -sS "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
   --data-urlencode "secret_token=$TELEGRAM_WEBHOOK_SECRET" \
   --data-urlencode 'allowed_updates=["message","callback_query"]'
 ```
-
-## Known exception
-
-CI ignores `GHSA-mrhx-c7xc-m3w5` (zod `<4.6.6`). Only zod 4 fixes it, and zod 4 is a breaking upgrade. Remove the `--ignore` in `ci.yml` after that upgrade.

@@ -32,7 +32,7 @@ export const BotClientSchema = z.object({
 
 export const SalespersonSchema = z.object({
   id: z.number().int(),
-  email: z.string().email(),
+  email: z.email(),
 });
 
 export const BotSaleProductSchema = z.object({
@@ -77,14 +77,14 @@ export const BotSaleSchema = z.object({
   items: z.array(BotSaleLineResponseSchema),
 });
 
-export function paginatedSchema<T extends z.ZodTypeAny>(itemSchema: T) {
+export function paginatedSchema<T extends z.ZodType>(itemSchema: T) {
   return z.object({
     items: z.array(itemSchema),
     total: z.number().int().nonnegative(),
   });
 }
 
-export function dataEnvelopeSchema<T extends z.ZodTypeAny>(dataSchema: T) {
+export function dataEnvelopeSchema<T extends z.ZodType>(dataSchema: T) {
   return z.object({
     data: dataSchema,
   });
@@ -95,7 +95,7 @@ export const ErpErrorBodySchema = z.object({
   message: z.union([z.string(), z.array(z.string())]).optional(),
   error: z.string().optional(),
   code: z.string().optional(),
-  params: z.record(z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type BotProduct = z.infer<typeof BotProductSchema>;

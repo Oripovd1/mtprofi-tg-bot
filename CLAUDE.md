@@ -21,8 +21,8 @@ Node >=20, pnpm, TypeScript 5 strict ESM (`NodeNext`, `noUncheckedIndexedAccess`
 
 - Install: `pnpm install`
 - Full gate (run before saying done/committing): `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test`
-- Single test file: `pnpm test -- tests/unit/matcher.test.ts`
-- Coverage: `pnpm test -- --coverage`
+- Single test file: `pnpm test tests/unit/matcher.test.ts`
+- Coverage: `pnpm test --coverage`
 - Format: `pnpm format`
 - Dev: `pnpm dev` (needs a real `.env`; tests never do)
 

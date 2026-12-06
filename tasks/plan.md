@@ -37,7 +37,7 @@ We are building `mtprofi-tg-bot`, a standalone TypeScript/Node.js HTTPS webhook 
 - [x] Task 7: Implement Confirm/Cancel sale creation and HTTPS webhook entrypoint
 
 ### Checkpoint: Complete
-- [x] `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`, and `pnpm test -- --coverage` (>= 85% on core modules) pass
+- [x] `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`, and `pnpm test --coverage` (>= 85% on core modules) pass
 - [x] Ready for review and deployment configuration
 
 ## Risks and Mitigations

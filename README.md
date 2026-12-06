@@ -20,7 +20,7 @@ Telegram group bot for the Milk Tex Profi Nest.js ERP. It monitors authorized Te
    - `PORT` (default `3000`), `TZ` (default `Asia/Tashkent`), `DRAFT_TTL_HOURS` (default `24`)
 4. **Verify locally:**
    ```bash
-   pnpm typecheck && pnpm lint && pnpm format:check && pnpm test -- --coverage
+   pnpm typecheck && pnpm lint && pnpm format:check && pnpm test --coverage
    ```
 5. **Build & run:**
    ```bash
@@ -38,7 +38,7 @@ Telegram group bot for the Milk Tex Profi Nest.js ERP. It monitors authorized Te
 | `pnpm start` | Run compiled `dist/index.js` |
 | `pnpm typecheck` | Run `tsc --noEmit` |
 | `pnpm test` | Run Vitest unit and integration suite |
-| `pnpm test -- --coverage` | Run tests with v8 coverage report |
+| `pnpm test --coverage` | Run tests with v8 coverage report |
 | `pnpm lint` | Run ESLint across project files |
 | `pnpm format` | Format files with Prettier |
 | `pnpm format:check` | Check Prettier formatting |

@@ -2,6 +2,8 @@
 
 See [plan.md](./plan.md) for architecture decisions and risks, and [SPEC.md](../SPEC.md) for full requirements.
 
+> **Status (2026-12-06):** Tasks 1–7 are implemented (commits `6e8310b`, `c9870f0`, `8f4bb10`, `3b2fab4`). The full gate passes: typecheck, lint, format, 55 tests in 9 files, and coverage of 87–95% lines on `src/parser/`, `src/erp/`, `src/state/`, and `src/bot/handlers/`. `pnpm build` emits `dist/index.js`. The per-task checkboxes below were never ticked one by one. The manual checks in them have not been re-verified. No V1 task remains; deployment (Azure, webhook registration) is next.
+
 ---
 
 ## Task 1: Initialize `pnpm` TypeScript workspace, tooling, and Zod env config
@@ -15,7 +17,7 @@ See [plan.md](./plan.md) for architecture decisions and risks, and [SPEC.md](../
 - [ ] `.env.example` documents all required and optional environment variables without secrets
 
 **Verification:**
-- [ ] Tests pass: `pnpm test -- tests/unit/env.test.ts`
+- [ ] Tests pass: `pnpm test tests/unit/env.test.ts`
 - [ ] Build succeeds: `pnpm typecheck && pnpm build && pnpm lint`
 - [ ] Manual check: invalid/missing env vars produce clear Zod validation errors without printing secret values
 
@@ -44,7 +46,7 @@ See [plan.md](./plan.md) for architecture decisions and risks, and [SPEC.md](../
 - [ ] Decimal formatter outputs valid 2-decimal strings (`"0.00"`–`"100.00"` for `discountPct`, `> 0` for `quantity`) without floating-point drift
 
 **Verification:**
-- [ ] Tests pass: `pnpm test -- tests/unit/erp-client.test.ts`
+- [ ] Tests pass: `pnpm test tests/unit/erp-client.test.ts`
 - [ ] Build succeeds: `pnpm typecheck && pnpm lint`
 - [ ] Manual check: mock `fetch` verifies headers, retry counts, `200` vs `201` handling, and error code parsing
 
@@ -78,7 +80,7 @@ See [plan.md](./plan.md) for architecture decisions and risks, and [SPEC.md](../
 - [ ] Invalid LLM JSON or schema violations fail safely with a typed extraction error rather than crashing the bot
 
 **Verification:**
-- [ ] Tests pass: `pnpm test -- tests/unit/extractor.test.ts`
+- [ ] Tests pass: `pnpm test tests/unit/extractor.test.ts`
 - [ ] Build succeeds: `pnpm typecheck && pnpm lint`
 - [ ] Manual check: prompt instructions explicitly target Uzbek Latin & Cyrillic and leave `paymentMethod` out (fixed to `"cash"`)
 
@@ -103,7 +105,7 @@ See [plan.md](./plan.md) for architecture decisions and risks, and [SPEC.md](../
 - [ ] Formatter renders clean Uzbek summaries (client, salesperson email, date, `Naqd`, items with unit price/discount/line total, grand total) and maps all documented error codes (`invalid_input`, `not_allowed`, `client_not_found`, `user_not_found`, `product_not_found`, `product_inactive`, `product_no_price`, `salesperson_not_seller`, `sale_numbers_exhausted`, `401`)
 
 **Verification:**
-- [ ] Tests pass: `pnpm test -- tests/unit/matcher.test.ts tests/unit/formatters.test.ts`
+- [ ] Tests pass: `pnpm test tests/unit/matcher.test.ts tests/unit/formatters.test.ts`
 - [ ] Build succeeds: `pnpm typecheck && pnpm lint`
 - [ ] Manual check: all Uzbek output strings escape Telegram HTML/Markdown special characters safely
 
@@ -136,7 +138,7 @@ See [plan.md](./plan.md) for architecture decisions and risks, and [SPEC.md](../
 - [ ] Entries older than TTL (default 24h) expire automatically and return `null` on lookup
 
 **Verification:**
-- [ ] Tests pass: `pnpm test -- tests/unit/pending-sales.test.ts`
+- [ ] Tests pass: `pnpm test tests/unit/pending-sales.test.ts`
 - [ ] Build succeeds: `pnpm typecheck && pnpm lint`
 - [ ] Manual check: fake-timer tests confirm TTL expiry and concurrent lock safety
 
@@ -161,7 +163,7 @@ See [plan.md](./plan.md) for architecture decisions and risks, and [SPEC.md](../
 - [ ] Unpriced products (`price === null`) or missing clients stop before **Confirm** with a clear Uzbek explanation
 
 **Verification:**
-- [ ] Tests pass: `pnpm test -- tests/integration/message-flow.test.ts`
+- [ ] Tests pass: `pnpm test tests/integration/message-flow.test.ts`
 - [ ] Build succeeds: `pnpm typecheck && pnpm lint`
 - [ ] Manual check: full `grammY` `handleUpdate` integration tests cover casual chat, unauthorized chat, missing salesperson reply, and ambiguous product selection
 
@@ -188,7 +190,7 @@ See [plan.md](./plan.md) for architecture decisions and risks, and [SPEC.md](../
 - [ ] `POST /webhook/telegram` rejects invalid `X-Telegram-Bot-Api-Secret-Token` with `401` and forwards valid updates to `grammY`; `GET /health` returns `200 { ok: true }`
 
 **Verification:**
-- [ ] Tests pass: `pnpm test -- --coverage` (>= 85% coverage on `src/parser/`, `src/erp/`, `src/state/`, `src/bot/handlers/`)
+- [ ] Tests pass: `pnpm test --coverage` (>= 85% coverage on `src/parser/`, `src/erp/`, `src/state/`, `src/bot/handlers/`)
 - [ ] Build succeeds: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm build`
 - [ ] Manual check: webhook integration test exercises HTTP `POST /webhook/telegram` -> `Confirm` -> mocked `POST /bot/sales`
 
@@ -208,6 +210,6 @@ See [plan.md](./plan.md) for architecture decisions and risks, and [SPEC.md](../
 ## Checkpoint: Complete
 - [x] `pnpm typecheck` passes
 - [x] `pnpm lint` and `pnpm format:check` pass
-- [x] `pnpm test -- --coverage` passes (>= 85% target on core modules)
+- [x] `pnpm test --coverage` passes (>= 85% target on core modules)
 - [x] `pnpm build` produces runnable `dist/index.js`
 - [x] Review with human before starting implementation or deploying

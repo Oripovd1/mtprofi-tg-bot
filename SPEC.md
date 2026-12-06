@@ -71,7 +71,7 @@ pnpm typecheck
 pnpm build
 
 # Run unit & integration tests with coverage
-pnpm test -- --coverage
+pnpm test --coverage
 
 # Lint and format check
 pnpm lint

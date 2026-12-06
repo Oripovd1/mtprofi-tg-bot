@@ -27,7 +27,7 @@ Telegram group bot for the Milk Tex Profi Nest.js ERP. It monitors authorized Te
    pnpm build
    pnpm start
    ```
-   Expose HTTPS in Azure (`minReplicas: 1`, since V1 pending drafts live in memory) and register Telegram's webhook to `POST https://<your-host>/webhook/telegram` with `secret_token` matching `TELEGRAM_WEBHOOK_SECRET`. Health checks are served at `GET /health` (`200 {"ok":true}`).
+   Expose HTTPS in Azure (`minReplicas: 1`, since V1 pending drafts live in memory) and register Telegram's webhook to `POST https://<your-host>/webhook/telegram` with `secret_token` matching `TELEGRAM_WEBHOOK_SECRET`. Health checks are served at `GET /health` (`200 {"ok":true}`). CI/CD, one-time Azure setup, and rollback are described in [docs/deployment.md](docs/deployment.md).
 
 ## Commands
 

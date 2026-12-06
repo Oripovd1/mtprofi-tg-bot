@@ -9,6 +9,9 @@ export interface WebhookServerOptions {
 
 export type WebhookRequestHandler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 
+/**
+ * Creates a Node HTTP request handler serving `GET /health` and `POST /webhook/telegram`.
+ */
 export function createWebhookRequestHandler(options: WebhookServerOptions): WebhookRequestHandler {
   const webhookPath = options.webhookPath ?? '/webhook/telegram';
   const handleTelegramWebhook = webhookCallback(options.bot, 'http', {

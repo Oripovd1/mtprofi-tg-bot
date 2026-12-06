@@ -15,6 +15,10 @@ export interface CreateBotOptions {
   onError?: (error: unknown) => void;
 }
 
+/**
+ * Builds the configured grammY Bot scoped strictly to `allowedGroupIds`.
+ * Note: callers using webhook mode must `await bot.init()` before serving requests.
+ */
 export function createBot(options: CreateBotOptions): Bot {
   const bot = new Bot(options.token);
   const allowedSet = new Set(options.allowedGroupIds);

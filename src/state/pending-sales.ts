@@ -74,6 +74,7 @@ export class InMemoryPendingSaleStore implements PendingSaleStore {
   create(input: NewPendingDraft): PendingSaleDraft {
     this.pruneExpired();
 
+    // 6 bytes -> 8-char base64url keeps inline callback_data well within Telegram's 64-byte limit.
     const id = randomBytes(6).toString('base64url');
     const draft: PendingSaleDraft = {
       ...input,

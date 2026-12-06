@@ -1,10 +1,11 @@
+import type { AddressInfo } from 'node:net';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { createBot } from '../../src/bot/bot.js';
 import type { ErpClient } from '../../src/erp/client.js';
 import type { ReleaseExtractor } from '../../src/parser/extractor.js';
-import { createWebhookRequestHandler } from '../../src/server.js';
+import { createWebhookRequestHandler, createWebhookServer } from '../../src/server.js';
 import { InMemoryPendingSaleStore } from '../../src/state/pending-sales.js';
 
 interface CapturedResponse {
@@ -72,22 +73,26 @@ async function dispatch(
 }
 
 describe('HTTPS webhook handler', () => {
-  function createTestHandler() {
+  function createTestHandler(options: { extractGate?: Promise<void>; timeoutMs?: number } = {}) {
     const erp: ErpClient = {
       getClients: vi.fn(),
       getProducts: vi.fn(),
       getSalespeople: vi.fn(),
       createSale: vi.fn(),
     };
+    const casualChat = {
+      isWarehouseRelease: false,
+      clientQuery: null,
+      salespersonQuery: null,
+      saleDate: null,
+      deliveryAddress: null,
+      notes: null,
+      items: [],
+    };
     const extractor: ReleaseExtractor = {
-      extract: vi.fn().mockResolvedValue({
-        isWarehouseRelease: false,
-        clientQuery: null,
-        salespersonQuery: null,
-        saleDate: null,
-        deliveryAddress: null,
-        notes: null,
-        items: [],
+      extract: vi.fn(async () => {
+        await options.extractGate;
+        return casualChat;
       }),
     };
     const bot = createBot({
@@ -110,12 +115,14 @@ describe('HTTPS webhook handler', () => {
       has_main_web_app: false,
     };
 
-    const handler = createWebhookRequestHandler({
+    const serverOptions = {
       bot,
       secretToken: 'my-secret-token',
-    });
+      ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+    };
+    const handler = createWebhookRequestHandler(serverOptions);
 
-    return { handler, extractor };
+    return { handler, extractor, serverOptions };
   }
 
   it('responds 200 on GET /health, 404 on unknown routes, 401 on wrong secret, and 200 on valid update', async () => {
@@ -162,5 +169,212 @@ describe('HTTPS webhook handler', () => {
     });
     expect(goodRes.status).toBe(200);
     expect(extractor.extract).toHaveBeenCalledWith('Salom', expect.any(Object));
+  });
+
+  const casualUpdate = JSON.stringify({
+    update_id: 2,
+    message: {
+      message_id: 11,
+      date: 1733350000,
+      chat: { id: -1001234567890, type: 'supergroup', title: 'Warehouse' },
+      from: { id: 101, is_bot: false, first_name: 'Worker' },
+      text: 'Salom',
+    },
+  });
+
+  it('answers 200 when an update outlasts the webhook timeout and keeps processing it', async () => {
+    let openGate!: () => void;
+    const extractGate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    const { handler, extractor } = createTestHandler({ extractGate, timeoutMs: 20 });
+
+    const res = await dispatch(handler, {
+      method: 'POST',
+      url: '/webhook/telegram',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'my-secret-token',
+      },
+      body: casualUpdate,
+    });
+
+    // Telegram got its 200 while the extractor is still blocked: no redelivery, no crash.
+    expect(res.status).toBe(200);
+    expect(extractor.extract).toHaveBeenCalledTimes(1);
+    openGate();
+    await expect(vi.mocked(extractor.extract).mock.results[0]?.value).resolves.toMatchObject({
+      isWarehouseRelease: false,
+    });
+  });
+
+  it('answers 500 instead of crashing when the webhook handler rejects', async () => {
+    const { serverOptions } = createTestHandler();
+    const server = createWebhookServer(serverOptions);
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${port}/webhook/telegram`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-telegram-bot-api-secret-token': 'my-secret-token',
+        },
+        body: '{not json',
+      });
+      expect(res.status).toBe(500);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('webhook_handler_failed'));
+    } finally {
+      process.off('unhandledRejection', unhandled);
+      errorLog.mockRestore();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('drives a release from HTTP POST /webhook/telegram through Confirm to POST /bot/sales', async () => {
+    const sale = {
+      id: 318,
+      number: 'SAL-2026-0042',
+      status: 'created' as const,
+      isPaid: false,
+      saleDate: '2026-12-05',
+      total: '500000.00',
+      client: { id: 12, name: 'Aziz Karimov', companyName: null },
+      createdBy: { id: 77, email: 'bot@mtprofi.uz' },
+      salesperson: { id: 4, email: 'sardor@mtprofi.uz' },
+      createdAt: '2026-12-05T09:15:02.000Z',
+      paymentMethod: 'cash' as const,
+      deliveryAddress: null,
+      notes: null,
+      items: [],
+    };
+    const erp: ErpClient = {
+      getClients: vi.fn().mockResolvedValue({
+        items: [{ id: 12, name: 'Aziz Karimov', companyName: null, phone: null, address: null }],
+        total: 1,
+      }),
+      getProducts: vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: 57,
+            name: 'Milk powder 26%',
+            sku: 'MP-26',
+            manufacturer: null,
+            unit: null,
+            packSize: null,
+            packPrice: null,
+            price: '50000.00',
+          },
+        ],
+        total: 1,
+      }),
+      getSalespeople: vi.fn().mockResolvedValue([{ id: 4, email: 'sardor@mtprofi.uz' }]),
+      createSale: vi.fn().mockResolvedValue({ sale, created: true }),
+    };
+    const extractor: ReleaseExtractor = {
+      extract: vi.fn().mockResolvedValue({
+        isWarehouseRelease: true,
+        clientQuery: 'Aziz Karimov',
+        salespersonQuery: 'Sardor',
+        saleDate: '2026-12-05',
+        deliveryAddress: null,
+        notes: null,
+        items: [{ productQuery: 'MP-26', quantity: 10 }],
+      }),
+    };
+    const bot = createBot({
+      token: 'test-token',
+      allowedGroupIds: [-1001234567890],
+      tz: 'Asia/Tashkent',
+      erp,
+      extractor,
+      store: new InMemoryPendingSaleStore(),
+    });
+    bot.botInfo = {
+      id: 999999,
+      is_bot: true,
+      first_name: 'MTProfiBot',
+      username: 'mtprofi_bot',
+      can_join_groups: true,
+      can_read_all_group_messages: true,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+    };
+    const apiCalls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use(async (_prev, method, payload) => {
+      apiCalls.push({ method, payload: payload as Record<string, unknown> });
+      if (method === 'sendMessage') {
+        return {
+          ok: true,
+          result: {
+            message_id: 3000,
+            date: 1733350000,
+            chat: { id: -1001234567890, type: 'supergroup' },
+            text: 'summary',
+          },
+        } as never;
+      }
+      return { ok: true, result: true } as never;
+    });
+    const handler = createWebhookRequestHandler({ bot, secretToken: 'my-secret-token' });
+    const post = (update: unknown) =>
+      dispatch(handler, {
+        method: 'POST',
+        url: '/webhook/telegram',
+        headers: {
+          'content-type': 'application/json',
+          'x-telegram-bot-api-secret-token': 'my-secret-token',
+        },
+        body: JSON.stringify(update),
+      });
+
+    const releaseRes = await post({
+      update_id: 100,
+      message: {
+        message_id: 4521,
+        date: 1733350000,
+        chat: { id: -1001234567890, type: 'supergroup', title: 'Warehouse' },
+        from: { id: 101, is_bot: false, first_name: 'Worker' },
+        text: 'Aziz Karimovga 10 ta MP-26 ketdi, sotuvchi Sardor',
+      },
+    });
+    expect(releaseRes.status).toBe(200);
+    const summary = apiCalls.find((c) => c.method === 'sendMessage');
+    const keyboard = summary?.payload.reply_markup as {
+      inline_keyboard: Array<Array<{ callback_data: string }>>;
+    };
+    const confirmData = keyboard.inline_keyboard[0]![0]!.callback_data;
+    expect(confirmData).toMatch(/^ok:/);
+    expect(erp.createSale).not.toHaveBeenCalled();
+
+    const confirmRes = await post({
+      update_id: 101,
+      callback_query: {
+        id: 'cb-1',
+        from: { id: 202, is_bot: false, first_name: 'Dilshod' },
+        chat_instance: 'ci-1',
+        message: {
+          message_id: 3000,
+          date: 1733350000,
+          chat: { id: -1001234567890, type: 'supergroup', title: 'Warehouse' },
+          text: 'summary',
+        },
+        data: confirmData,
+      },
+    });
+
+    expect(confirmRes.status).toBe(200);
+    expect(erp.createSale).toHaveBeenCalledTimes(1);
+    expect(erp.createSale).toHaveBeenCalledWith(
+      expect.objectContaining({ releaseKey: '-1001234567890:4521', paymentMethod: 'cash' }),
+    );
+    const edit = apiCalls.find((c) => c.method === 'editMessageText');
+    expect(String(edit?.payload.text)).toContain('SAL-2026-0042');
   });
 });

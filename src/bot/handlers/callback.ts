@@ -1,6 +1,7 @@
 import type { Context } from 'grammy';
 import type { ErpClient } from '../../erp/client.js';
 import { formatErpDecimal } from '../../erp/format.js';
+import type { CreateSaleResult } from '../../erp/types.js';
 import type { PendingSaleDraft, PendingSaleStore } from '../../state/pending-sales.js';
 import {
   escapeHtml,
@@ -162,8 +163,9 @@ async function handleConfirm(
 
   await ctx.answerCallbackQuery({ text: 'ERPga yuborilmoqda...' });
 
+  let result: CreateSaleResult;
   try {
-    const result = await deps.erp.createSale({
+    result = await deps.erp.createSale({
       releaseKey: locked.releaseKey,
       clientId: locked.client.client.id,
       salespersonId: locked.salesperson.salesperson.id,
@@ -184,14 +186,22 @@ async function handleConfirm(
         };
       }),
     });
-
-    deps.store.markCompleted(locked.id, result.sale.number);
-    await ctx.editMessageText(formatConfirmedSale(result.sale, actorName), {
-      parse_mode: 'HTML',
-    });
   } catch (error) {
     deps.store.releaseConfirmLock(locked.id);
     await ctx.reply(formatErpError(error), {
+      parse_mode: 'HTML',
+      reply_parameters: { message_id: locked.sourceMessageId },
+    });
+    return;
+  }
+
+  // The sale exists from here on: a Telegram failure must not be reported as an ERP error.
+  deps.store.markCompleted(locked.id, result.sale.number);
+  const confirmedText = formatConfirmedSale(result.sale, actorName);
+  try {
+    await ctx.editMessageText(confirmedText, { parse_mode: 'HTML' });
+  } catch {
+    await ctx.reply(confirmedText, {
       parse_mode: 'HTML',
       reply_parameters: { message_id: locked.sourceMessageId },
     });

@@ -180,6 +180,48 @@ describe('Bot Confirm & Cancel flow', () => {
     expect(String(editCall?.payload.text)).toContain('Dilshod');
   });
 
+  it('reports the created sale, not an ERP error, when editing the summary fails', async () => {
+    const { bot, erp, store, apiCalls } = setupConfirmTest();
+    bot.api.config.use(async (prev, method, payload, signal) => {
+      if (method === 'editMessageText') {
+        return {
+          ok: false,
+          error_code: 400,
+          description: 'Bad Request: message to edit not found',
+        } as never;
+      }
+      return prev(method, payload, signal);
+    });
+
+    await bot.handleUpdate({
+      update_id: 1,
+      message: {
+        message_id: 80,
+        date: 1733350000,
+        chat: { id: -1001234567890, type: 'supergroup', title: 'Warehouse' },
+        from: { id: 101, is_bot: false, first_name: 'Worker' },
+        text: 'Aziz Karimovga 10 ta MP-26 ketdi, sotuvchi Sardor',
+      },
+    });
+    const markup = apiCalls[0]?.payload.reply_markup as {
+      inline_keyboard: Array<Array<{ callback_data: string }>>;
+    };
+    const confirmData = markup.inline_keyboard[0]![0]!.callback_data;
+    const draftId = confirmData.split(':')[1]!;
+
+    await bot.handleUpdate(makeCallbackUpdate(confirmData, 202, 'Dilshod'));
+
+    expect(erp.createSale).toHaveBeenCalledTimes(1);
+    expect(store.get(draftId)?.status).toBe('completed');
+    const sentTexts = apiCalls
+      .filter((c) => c.method === 'sendMessage')
+      .map((c) => String(c.payload.text));
+    expect(sentTexts.some((t) => t.includes('xatolik'))).toBe(false);
+    const fallback = apiCalls.filter((c) => c.method === 'sendMessage').at(-1);
+    expect(String(fallback?.payload.text)).toContain('SAL-2026-0042');
+    expect(fallback?.payload.reply_parameters).toEqual({ message_id: 80 });
+  });
+
   it('cancels draft without calling ERP createSale', async () => {
     const { bot, erp, apiCalls } = setupConfirmTest();
 

@@ -224,6 +224,71 @@ describe('HttpErpClient', () => {
     ).toBe('-100123:10');
   });
 
+  it('retries POST /bot/sales after a network error or timeout with the same releaseKey', async () => {
+    const saleBody = {
+      id: 318,
+      number: 'SAL-2026-0042',
+      status: 'created',
+      isPaid: false,
+      saleDate: '2026-12-04',
+      total: '500000.00',
+      client: { id: 12, name: 'Aziz Karimov', companyName: null },
+      createdBy: { id: 77, email: 'bot@mtprofi.uz' },
+      salesperson: { id: 4, email: 'sardor@mtprofi.uz' },
+      createdAt: '2026-12-04T09:15:02.000Z',
+      paymentMethod: 'cash',
+      deliveryAddress: null,
+      notes: null,
+      items: [],
+    };
+
+    // First attempt: connection reset. Second: our timeout aborts a request that never answers.
+    // Third: the ERP replies 200 because the first attempt had already created the sale.
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockImplementationOnce(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+          }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: saleBody }), { status: 200 }));
+
+    const client = new HttpErpClient({
+      baseUrl,
+      token,
+      fetchFn: fetchMock,
+      retryDelayMs: 0,
+      maxRetries: 2,
+      timeoutMs: 10,
+    });
+
+    const result = await client.createSale({
+      releaseKey: '-100123:11',
+      clientId: 12,
+      salespersonId: 4,
+      saleDate: '2026-12-04',
+      paymentMethod: 'cash',
+      items: [{ productId: 57, quantity: '10.00' }],
+    });
+
+    expect(result).toMatchObject({ created: false, sale: { number: 'SAL-2026-0042' } });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const keys = fetchMock.mock.calls.map(
+      ([, init]) => JSON.parse((init as RequestInit).body as string).releaseKey,
+    );
+    expect(keys).toEqual(['-100123:11', '-100123:11', '-100123:11']);
+  });
+
+  it('gives up after maxRetries network failures and rethrows the last error', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
+    const client = new HttpErpClient({ baseUrl, token, fetchFn: fetchMock, retryDelayMs: 0 });
+
+    await expect(client.getSalespeople()).rejects.toThrow('fetch failed');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it('does not retry 4xx errors and parses code and params into ErpApiError', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

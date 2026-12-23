@@ -6,14 +6,15 @@ The bot runs as one always-on Azure Container App ([ADR-001](decisions/001-stand
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `.github/workflows/ci.yml` | PR to `main`, push to `main` | `quality`: typecheck, lint, format, tests with coverage, build, audit of production deps. `docker`: builds the image. On push to `main`, once both pass, it calls `deploy.yml` for that commit. |
-| `.github/workflows/deploy.yml` | Called by CI, or run by hand | Logs in to Azure with OIDC (no stored credentials). Builds and pushes `<acr>.azurecr.io/mtprofi-tg-bot:<sha>` if that tag is missing. Points the Container App at the image with `--min-replicas 1 --max-replicas 1`, waits for the new revision to be ready, then checks `GET /health`. |
+| `.github/workflows/deploy.yml` | Push to `main`, or run by hand | `quality` (push only): typecheck, lint, format, tests with coverage, build, audit of production deps. `deploy`, once `quality` passes: logs in to Azure with OIDC (no stored credentials), builds and pushes `<acr>.azurecr.io/mtprofi-tg-bot:<sha>` if that tag is missing, points the Container App at the image with `--min-replicas 1 --max-replicas 1`, waits for the new revision to be ready, then checks `GET /health`. |
 
-Deploys run one at a time (`deploy-production` concurrency group) inside the `production` GitHub environment.
+Nothing runs on pull requests, so run `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test` before merging. A failure on `main` blocks the deploy.
+
+Runs happen one at a time (`deploy-production` concurrency group); deploys use the `production` GitHub environment.
 
 ## Rollback
 
-Actions → **Deploy** → **Run workflow**, then set `image_tag` to the full 40-character SHA of the last good commit (`git log --format=%H`). A manual run only redeploys an image CI already pushed. It never rebuilds.
+Actions → **Deploy** → **Run workflow**, then set `image_tag` to the full 40-character SHA of the last good commit (`git log --format=%H`). A manual run only redeploys an image an earlier run already pushed. It never rebuilds.
 
 Each deploy restarts the bot, so pending drafts in memory are lost. A **Confirm** tap on a lost draft replies that the draft expired (ADR-003).
 
@@ -42,7 +43,7 @@ Each deploy restarts the bot, so pending drafts in memory are lost. A **Confirm*
    | `ACR_NAME` | Registry name (without `.azurecr.io`) |
    | `CONTAINER_APP_NAME` | Container App name |
 
-3. Branch protection on `main`: require the `quality` and `docker` checks.
+3. Branch protection on `main`: do not require status checks, since no workflow runs on pull requests.
 
 ### Telegram webhook (once per host)
 

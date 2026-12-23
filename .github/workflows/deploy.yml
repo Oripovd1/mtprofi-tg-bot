@@ -1,16 +1,12 @@
 name: Deploy
 
-# Called by CI after every green push to main (builds and deploys that commit).
+# Every push to main runs the quality gate, then builds and deploys that commit.
 # Run it by hand with the full SHA of an earlier commit to roll back: the image for
 # that commit is already in the registry, so nothing is rebuilt.
 
 on:
-  workflow_call:
-    inputs:
-      image_tag:
-        description: Full commit SHA to deploy
-        type: string
-        required: true
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       image_tag:
@@ -20,23 +16,58 @@ on:
 
 permissions:
   contents: read
-  id-token: write
+
+# One run at a time, so an older commit can never finish after a newer one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
 
 env:
   IMAGE_NAME: mtprofi-tg-bot
-  IMAGE_TAG: ${{ inputs.image_tag }}
+  IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
   ACR_NAME: ${{ vars.ACR_NAME }}
   RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
   CONTAINER_APP: ${{ vars.CONTAINER_APP_NAME }}
 
 jobs:
+  quality:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm test --coverage
+      - run: pnpm build
+
+      # Production dependencies only: dev tools never ship in the image.
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level=high
+
   deploy:
+    needs: quality
+    # Manual runs skip quality: they only redeploy images that already passed it.
+    if: >-
+      !cancelled() &&
+      (needs.quality.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && needs.quality.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Validate image tag
         run: |
@@ -63,13 +94,13 @@ jobs:
       - name: Refuse to rebuild on manual runs
         if: steps.image.outputs.exists == 'false' && github.event_name == 'workflow_dispatch'
         run: |
-          echo "::error::$IMAGE_NAME:$IMAGE_TAG is not in $ACR_NAME. Manual runs only redeploy images CI already built."
+          echo "::error::$IMAGE_NAME:$IMAGE_TAG is not in $ACR_NAME. Manual runs only redeploy images already built from main."
           exit 1
 
       - uses: actions/checkout@v7
         if: steps.image.outputs.exists == 'false'
         with:
-          ref: ${{ inputs.image_tag }}
+          ref: ${{ env.IMAGE_TAG }}
 
       - name: Build and push image
         if: steps.image.outputs.exists == 'false'

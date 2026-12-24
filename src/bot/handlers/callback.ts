@@ -161,7 +161,19 @@ async function handleConfirm(
     return;
   }
 
-  await ctx.answerCallbackQuery({ text: 'ERPga yuborilmoqda...' });
+  // The toast is cosmetic. Letting it throw here would leave the draft locked and unconfirmable.
+  try {
+    await ctx.answerCallbackQuery({ text: 'ERPga yuborilmoqda...' });
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        level: 'warn',
+        event: 'callback_answer_failed',
+        updateId: ctx.update.update_id,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
 
   let result: CreateSaleResult;
   try {

@@ -225,6 +225,43 @@ describe('Bot Confirm & Cancel flow', () => {
     });
   });
 
+  it('still creates the sale when answering the Confirm tap fails', async () => {
+    const { bot, erp, store, apiCalls } = setupConfirmTest();
+    bot.api.config.use(async (prev, method, payload, signal) => {
+      if (method === 'answerCallbackQuery') {
+        return {
+          ok: false,
+          error_code: 400,
+          description: 'Bad Request: query is too old',
+        } as never;
+      }
+      return prev(method, payload, signal);
+    });
+    const warnLog = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await bot.handleUpdate({
+      update_id: 1,
+      message: {
+        message_id: 81,
+        date: 1733350000,
+        chat: { id: -1001234567890, type: 'supergroup', title: 'Warehouse' },
+        from: { id: 101, is_bot: false, first_name: 'Worker' },
+        text: 'Aziz Karimovga 10 ta MP-26 ketdi, sotuvchi Sardor',
+      },
+    });
+    const markup = apiCalls[0]?.payload.reply_markup as {
+      inline_keyboard: Array<Array<{ callback_data: string }>>;
+    };
+    const confirmData = markup.inline_keyboard[0]![0]!.callback_data;
+
+    await bot.handleUpdate(makeCallbackUpdate(confirmData));
+
+    expect(erp.createSale).toHaveBeenCalledTimes(1);
+    expect(store.get(confirmData.split(':')[1]!)?.status).toBe('completed');
+    expect(warnLog).toHaveBeenCalledWith(expect.stringContaining('callback_answer_failed'));
+    warnLog.mockRestore();
+  });
+
   it('cancels draft without calling ERP createSale', async () => {
     const { bot, erp, apiCalls } = setupConfirmTest();
 

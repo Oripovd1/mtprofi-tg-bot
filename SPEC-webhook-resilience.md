@@ -50,6 +50,11 @@ The comment in `src/server.ts` ("Handler errors still reach bot.catch via handle
   so a new call site cannot silently omit the flag.
 - The message is then sent without a quote. Text and keyboard are unchanged.
 
+### 3. A failed Confirm toast does not strand the draft
+
+- If `answerCallbackQuery` fails after the confirm lock is taken, log one `level: "warn"` line,
+  `event: "callback_answer_failed"`, and continue to `POST /bot/sales`: Confirm was already tapped.
+
 ## Accepted Trade-off
 
 An update whose handler fails is dropped. Telegram no longer retries it, including after transient

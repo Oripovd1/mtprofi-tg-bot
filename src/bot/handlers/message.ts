@@ -3,12 +3,14 @@ import type { ErpClient } from '../../erp/client.js';
 import { fetchAll } from '../../erp/catalog.js';
 import { formatReleaseKey, getSaleDateInTimezone } from '../../erp/format.js';
 import {
+  catalogProductMatches,
   cyrillicToLatin,
   exactClientMatches,
   exactProductMatches,
   matchClients,
   matchProducts,
   matchSalespeople,
+  type ClientMatchResult,
 } from '../../erp/matcher.js';
 import { calculateLine, parseQuantityReply } from '../../erp/pricing.js';
 import type { BotClient, BotProduct } from '../../erp/types.js';
@@ -223,35 +225,50 @@ async function handleNewGroupMessage(
     );
 
     const needsClient = clientCandidates.length === 0;
-    const openProducts = productCandidates.flatMap((found, i) => (found.length === 0 ? [i] : []));
+    let openProducts = productCandidates.flatMap((found, i) => (found.length === 0 ? [i] : []));
+    let clientGuessed = false;
     if (needsClient || openProducts.length > 0) {
       const [clients, products] = await Promise.all([
         needsClient ? fetchAll((p) => deps.erp.getClients(p)) : Promise.resolve([]),
         openProducts.length > 0 ? fetchAll((p) => deps.erp.getProducts(p)) : Promise.resolve([]),
       ]);
-      let resolved;
-      try {
-        resolved = await deps.resolver.resolve({
-          clientQuery: needsClient ? clientQuery : null,
-          productQueries: openProducts.map((i) => extracted.items[i]!.productQuery),
-          clients,
+      openProducts.forEach((itemIndex) => {
+        productCandidates[itemIndex] = catalogProductMatches(
+          extracted.items[itemIndex]!.productQuery,
           products,
-        });
-      } catch (error) {
-        logFailure('resolver_failed', error);
-        await ctx.reply(PARSE_ERROR_TEXT, { reply_parameters: replyTo(messageId) });
-        return;
-      }
-      if (needsClient) {
-        clientCandidates = clients.filter((c) => resolved.clientIds.includes(c.id));
-      }
-      openProducts.forEach((itemIndex, position) => {
-        const ids = resolved.productIds[position] ?? [];
-        productCandidates[itemIndex] = products.filter((p) => ids.includes(p.id));
+        );
       });
+      openProducts = openProducts.filter((i) => productCandidates[i]!.length === 0);
+
+      if (needsClient || openProducts.length > 0) {
+        let resolved;
+        try {
+          resolved = await deps.resolver.resolve({
+            clientQuery: needsClient ? clientQuery : null,
+            productQueries: openProducts.map((i) => extracted.items[i]!.productQuery),
+            clients,
+            products: openProducts.length > 0 ? products : [],
+          });
+        } catch (error) {
+          logFailure('resolver_failed', error);
+          await ctx.reply(PARSE_ERROR_TEXT, { reply_parameters: replyTo(messageId) });
+          return;
+        }
+        if (needsClient) {
+          clientCandidates = clients.filter((c) => resolved.clientIds.includes(c.id));
+          clientGuessed = clientCandidates.length > 0;
+        }
+        openProducts.forEach((itemIndex, position) => {
+          const ids = resolved.productIds[position] ?? [];
+          productCandidates[itemIndex] = products.filter((p) => ids.includes(p.id));
+        });
+      }
     }
 
-    const clientMatch = matchClients(clientQuery, clientCandidates);
+    // A client the model picked is only a suggestion: someone has to tap it.
+    const clientMatch: ClientMatchResult = clientGuessed
+      ? { status: 'ambiguous', candidates: clientCandidates }
+      : matchClients(clientQuery, clientCandidates);
     if (clientMatch.status === 'not_found') {
       await ctx.reply(
         `⚠️ Mijoz <b>«${escapeHtml(clientQuery)}»</b> ERP tizimida topilmadi. Avval ERP tizimiga mijozni kiriting.`,

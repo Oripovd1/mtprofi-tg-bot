@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  catalogProductMatches,
   cyrillicToLatin,
   matchClients,
   matchProducts,
@@ -93,6 +94,38 @@ describe('matchProducts', () => {
   it('returns ambiguous when multiple products share a partial query', () => {
     const result = matchProducts('Milk powder', sampleProducts);
     expect(result.status).toBe('ambiguous');
+  });
+});
+
+describe('catalogProductMatches', () => {
+  const catalog = [
+    'Ликра КуФит Плус',
+    'Ликра КуФит 300',
+    'Лимукра Панзен Фит',
+    'Ликра Панзенрегулятор',
+    'Евролак Грин',
+    'Лир Биотин Актив',
+    'Лир Биотин Актив Хефе',
+    'Supper Clean AW',
+    'Star Clean AW',
+    'Effective Barrier 50x',
+    'Oxy Foam',
+  ].map((name, id): BotProduct => ({ ...sampleProducts[0]!, id, name, sku: null }));
+
+  it.each([
+    ['Панзенфит', ['Лимукра Панзен Фит']],
+    ['Куфит плюс', ['Ликра КуФит Плус']],
+    ['Куфит300', ['Ликра КуФит 300']],
+    ['Куфит', ['Ликра КуФит Плус', 'Ликра КуФит 300']],
+    ['50х', ['Effective Barrier 50x']],
+    ['Пена', ['Oxy Foam']],
+    ['ЗЦМ', ['Евролак Грин']],
+    ['Щелоч', ['Supper Clean AW', 'Star Clean AW']],
+    ['Биотин #Hefe', ['Лир Биотин Актив Хефе']],
+    ['фит плю', []],
+    ['#', []],
+  ])('matches "%s"', (query, names) => {
+    expect(catalogProductMatches(query, catalog).map((p) => p.name)).toEqual(names);
   });
 });
 

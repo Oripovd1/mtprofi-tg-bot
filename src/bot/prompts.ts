@@ -37,7 +37,10 @@ export function buildNextPrompt(draft: PendingSaleDraft, isDuplicate = false): N
     }
     keyboard.text('❌ Bekor qilish', `no:${draft.id}`);
     return {
-      text: '👤 <b>Bir nechta mijoz topildi. Keraklisini tanlang:</b>',
+      text:
+        draft.client.candidates.length === 1
+          ? '👤 <b>Mijozni tasdiqlang:</b>'
+          : '👤 <b>Bir nechta mijoz topildi. Keraklisini tanlang:</b>',
       replyMarkup: keyboard,
     };
   }

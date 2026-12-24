@@ -97,7 +97,7 @@ export function createCallbackHandler(deps: CallbackHandlerDeps) {
         deps.store.markCancelled(draft.id);
         await answerTap(ctx, 'Narxsiz mahsulot');
         await ctx.editMessageText(
-          `⚠️ Mahsulot <b>«${escapeHtml(chosen.name)}»</b> uchun ERP tizimida amaldagi narx belgilanmagan. Sotuv bekor qilindi.`,
+          `⚠️ Mahsulot <b>«${escapeHtml(chosen.name)}»</b> uchun tizimda amaldagi narx belgilanmagan. Sotuv bekor qilindi.`,
           { parse_mode: 'HTML' },
         );
         return;
@@ -167,7 +167,7 @@ async function handleConfirm(
     return;
   }
 
-  await answerTap(ctx, 'ERPga yuborilmoqda...');
+  await answerTap(ctx, 'Tizimga yuborilmoqda...');
 
   const notes = composeSaleNotes(locked);
   let result: CreateSaleResult;

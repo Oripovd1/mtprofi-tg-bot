@@ -283,7 +283,7 @@ describe('quantity replies', () => {
       await bot.handleUpdate(message(reply, 2, 1000));
       await bot.handleUpdate(tap(buttons(sent[1])[0]!, 1001));
 
-      expect(textOf(sent[1])).toContain('18 000.00/kg · ERP: 20 000.00/kg');
+      expect(textOf(sent[1])).toContain('18 000.00/kg · Tizimda: 20 000.00/kg');
       expect(erp.createSale).toHaveBeenCalledWith(
         expect.objectContaining({
           notes: "To'lov: Перечисление\nXabardagi narxlar: Clean SW 18000/кг",
@@ -303,7 +303,7 @@ describe('quantity replies', () => {
     await bot.handleUpdate(message('75 кг', 2, 1000));
     await bot.handleUpdate(tap(buttons(sent[1])[0]!, 1001));
 
-    expect(textOf(sent[1])).toContain("450 000.00/dona · ERP: noma'lum/dona");
+    expect(textOf(sent[1])).toContain("450 000.00/dona · Tizimda: noma'lum/dona");
     expect(erp.createSale).toHaveBeenCalledWith(
       expect.objectContaining({
         notes: "To'lov: Перечисление\nXabardagi narxlar: Clean SW 450000/шт",

@@ -85,10 +85,10 @@ export function formatSaleSummary(input: SaleSummaryInput): string {
       if (item.chat.unitPrice !== null) {
         const erp =
           item.chat.erpPrice !== null ? formatMoneyDisplay(item.chat.erpPrice) : "noma'lum";
-        chatLines += `\n   Xabarda: ${formatMoneyDisplay(item.chat.unitPrice)}/${unit} · ERP: ${erp}/${unit}`;
+        chatLines += `\n   Xabarda: ${formatMoneyDisplay(item.chat.unitPrice)}/${unit} · Tizimda: ${erp}/${unit}`;
       }
       if (item.chat.warning === 'higher') {
-        chatLines += "\n   ⚠️ Xabardagi narx ERP narxidan yuqori, ERP narxi qo'llanadi.";
+        chatLines += "\n   ⚠️ Xabardagi narx tizimdagi narxdan yuqori, tizimdagi narx qo'llanadi.";
       }
       if (item.chat.warning === 'too_low') {
         chatLines += "\n   ⚠️ Narx farqi 20% dan katta, chegirma qo'llanmadi.";
@@ -135,7 +135,7 @@ export function formatConfirmedSale(sale: BotSale, confirmedByName: string): str
     : escapeHtml(sale.client.name);
 
   return [
-    '✅ <b>Sotuv ERP tizimida yaratildi</b>',
+    '✅ <b>Sotuv tizimda yaratildi</b>',
     '',
     `🧾 <b>Raqam:</b> <code>${escapeHtml(sale.number)}</code>`,
     `👤 <b>Mijoz:</b> ${clientLabel}`,
@@ -151,11 +151,11 @@ export function formatCancelledSale(cancelledByName: string): string {
 
 export function formatErpError(error: unknown): string {
   if (!(error instanceof ErpApiError)) {
-    return "⚠️ ERP tizimi bilan bog'lanishda kutilmagan xatolik yuz berdi. Iltimos, qayta urinib ko'ring.";
+    return "⚠️ Tizim bilan bog'lanishda kutilmagan xatolik yuz berdi. Iltimos, qayta urinib ko'ring.";
   }
 
   if (error.statusCode === 401) {
-    return "🔒 ERP tizimi tokeni noto'g'ri yoki bekor qilingan (401). Administratorga murojaat qiling.";
+    return "🔒 Tizim tokeni noto'g'ri yoki bekor qilingan (401). Administratorga murojaat qiling.";
   }
 
   const productIds = Array.isArray(error.params?.productIds)
@@ -166,15 +166,15 @@ export function formatErpError(error: unknown): string {
     case 'invalid_input':
       return `⚠️ Ma'lumot formati noto'g'ri (<code>invalid_input</code>): ${escapeHtml(error.message)}.`;
     case 'not_allowed':
-      return '⛔ ERP so‘roviga ruxsat berilmadi (<code>not_allowed</code>). Texnik sozlamani tekshiring.';
+      return '⛔ So‘rovga ruxsat berilmadi (<code>not_allowed</code>). Texnik sozlamani tekshiring.';
     case 'client_not_found':
-      return '⚠️ Mijoz ERP tizimida topilmadi (<code>client_not_found</code>). Avval ERPga kiriting.';
+      return '⚠️ Mijoz tizimda topilmadi (<code>client_not_found</code>). Avval tizimga kiriting.';
     case 'user_not_found':
-      return '⚠️ Sotuvchi ERP tizimida topilmadi (<code>user_not_found</code>).';
+      return '⚠️ Sotuvchi tizimda topilmadi (<code>user_not_found</code>).';
     case 'product_not_found':
-      return `⚠️ Mahsulot ERP tizimida topilmadi (<code>product_not_found</code>${productIds ? `: ID ${escapeHtml(productIds)}` : ''}).`;
+      return `⚠️ Mahsulot tizimda topilmadi (<code>product_not_found</code>${productIds ? `: ID ${escapeHtml(productIds)}` : ''}).`;
     case 'product_inactive':
-      return `⚠️ Mahsulot ERP tizimida nofaol (<code>product_inactive</code>${productIds ? `: ID ${escapeHtml(productIds)}` : ''}).`;
+      return `⚠️ Mahsulot tizimda nofaol (<code>product_inactive</code>${productIds ? `: ID ${escapeHtml(productIds)}` : ''}).`;
     case 'product_no_price':
       return `⚠️ Mahsulot uchun amaldagi narx belgilanmagan (<code>product_no_price</code>${productIds ? `: ID ${escapeHtml(productIds)}` : ''}).`;
     case 'salesperson_not_seller': {
@@ -183,11 +183,11 @@ export function formatErpError(error: unknown): string {
       return `⚠️ Tanlangan xodim sotish huquqiga ega emas (<code>salesperson_not_seller</code>${email ? `: ${escapeHtml(email)}` : ''}).`;
     }
     case 'sale_numbers_exhausted':
-      return '⛔ Joriy yil uchun sotuv raqamlari tugagan (<code>sale_numbers_exhausted</code>). ERP jamoasiga murojaat qiling.';
+      return '⛔ Joriy yil uchun sotuv raqamlari tugagan (<code>sale_numbers_exhausted</code>). Tizim jamoasiga murojaat qiling.';
     default:
       if (error.statusCode >= 500) {
-        return '⚠️ ERP serverida vaqtinchalik xatolik yuz berdi. Birozdan so‘ng qayta urinib ko‘ring.';
+        return '⚠️ Tizim serverida vaqtinchalik xatolik yuz berdi. Birozdan so‘ng qayta urinib ko‘ring.';
       }
-      return `⚠️ ERP xatoligi (${error.statusCode}): ${escapeHtml(error.message)}`;
+      return `⚠️ Tizim xatoligi (${error.statusCode}): ${escapeHtml(error.message)}`;
   }
 }

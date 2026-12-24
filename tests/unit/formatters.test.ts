@@ -123,9 +123,15 @@ describe('bot formatters', () => {
       new ErpApiError(409, 'sale_numbers_exhausted', undefined, 'Exhausted'),
     ];
 
-    for (const err of codes) {
+    const unmapped = [
+      new ErpApiError(500, undefined, undefined, 'Boom'),
+      new ErpApiError(418, undefined, undefined, 'Teapot'),
+      new Error('network down'),
+    ];
+    for (const err of [...codes, ...unmapped]) {
       const formatted = formatErpError(err);
       expect(formatted.length).toBeGreaterThan(10);
+      expect(formatted).not.toContain('ERP');
     }
 
     expect(formatErpError(codes[5]!)).toContain('57');

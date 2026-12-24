@@ -73,7 +73,9 @@ async function dispatch(
 }
 
 describe('HTTPS webhook handler', () => {
-  function createTestHandler(options: { extractGate?: Promise<void>; timeoutMs?: number } = {}) {
+  function createTestHandler(
+    options: { extractGate?: Promise<void>; timeoutMs?: number; failingSend?: boolean } = {},
+  ) {
     const erp: ErpClient = {
       getClients: vi.fn(),
       getProducts: vi.fn(),
@@ -92,7 +94,8 @@ describe('HTTPS webhook handler', () => {
     const extractor: ReleaseExtractor = {
       extract: vi.fn(async () => {
         await options.extractGate;
-        return casualChat;
+        // A release without items makes the bot reply, which is where the send can fail.
+        return options.failingSend ? { ...casualChat, isWarehouseRelease: true } : casualChat;
       }),
     };
     const bot = createBot({
@@ -114,6 +117,16 @@ describe('HTTPS webhook handler', () => {
       can_connect_to_business: false,
       has_main_web_app: false,
     };
+    if (options.failingSend) {
+      bot.api.config.use(
+        async () =>
+          ({
+            ok: false,
+            error_code: 400,
+            description: 'Bad Request: message to be replied not found',
+          }) as never,
+      );
+    }
 
     const serverOptions = {
       bot,
@@ -206,6 +219,70 @@ describe('HTTPS webhook handler', () => {
     await expect(vi.mocked(extractor.extract).mock.results[0]?.value).resolves.toMatchObject({
       isWarehouseRelease: false,
     });
+  });
+
+  const loggedError = {
+    level: 'error',
+    event: 'bot_unhandled_error',
+    updateId: 2,
+    chatId: -1001234567890,
+    error: expect.stringContaining('message to be replied not found'),
+  };
+
+  it('answers 200 and logs when a Telegram send fails inside a handler', async () => {
+    const { handler } = createTestHandler({ failingSend: true });
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await dispatch(handler, {
+        method: 'POST',
+        url: '/webhook/telegram',
+        headers: {
+          'content-type': 'application/json',
+          'x-telegram-bot-api-secret-token': 'my-secret-token',
+        },
+        body: casualUpdate,
+      });
+
+      expect(res.status).toBe(200);
+      expect(errorLog).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(errorLog.mock.calls[0]?.[0]))).toEqual(loggedError);
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
+  it('logs, without an unhandled rejection, a handler that fails after the timeout', async () => {
+    let openGate!: () => void;
+    const extractGate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    const { handler } = createTestHandler({ extractGate, timeoutMs: 20, failingSend: true });
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await dispatch(handler, {
+        method: 'POST',
+        url: '/webhook/telegram',
+        headers: {
+          'content-type': 'application/json',
+          'x-telegram-bot-api-secret-token': 'my-secret-token',
+        },
+        body: casualUpdate,
+      });
+      expect(res.status).toBe(200);
+      expect(errorLog).not.toHaveBeenCalled();
+
+      openGate();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(errorLog).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(errorLog.mock.calls[0]?.[0]))).toEqual(loggedError);
+    } finally {
+      process.off('unhandledRejection', unhandled);
+      errorLog.mockRestore();
+    }
   });
 
   it('answers 500 instead of crashing when the webhook handler rejects', async () => {

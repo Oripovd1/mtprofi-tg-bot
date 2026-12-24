@@ -23,6 +23,28 @@ export function createBot(options: CreateBotOptions): Bot {
   const bot = new Bot(options.token);
   const allowedSet = new Set(options.allowedGroupIds);
 
+  // Must stay first. `bot.catch` only runs for long polling, so in webhook mode a rejected
+  // handleUpdate would make Telegram redeliver the update, or crash the process after a timeout.
+  bot.use(async (ctx, next) => {
+    try {
+      await next();
+    } catch (error) {
+      if (options.onError) {
+        options.onError(error);
+        return;
+      }
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          event: 'bot_unhandled_error',
+          updateId: ctx.update.update_id,
+          chatId: ctx.chat?.id,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  });
+
   bot.use(async (ctx, next) => {
     const chatId = ctx.chat?.id;
     if (chatId === undefined || !allowedSet.has(chatId)) {
@@ -48,21 +70,6 @@ export function createBot(options: CreateBotOptions): Bot {
       store: options.store,
     }),
   );
-
-  bot.catch((err) => {
-    if (options.onError) {
-      options.onError(err.error);
-      return;
-    }
-    console.error(
-      JSON.stringify({
-        level: 'error',
-        event: 'bot_unhandled_error',
-        updateId: err.ctx.update.update_id,
-        error: err.error instanceof Error ? err.error.message : String(err.error),
-      }),
-    );
-  });
 
   return bot;
 }

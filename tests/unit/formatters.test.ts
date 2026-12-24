@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  composeSaleNotes,
   escapeHtml,
   formatCancelledSale,
   formatConfirmedSale,
@@ -9,6 +10,31 @@ import {
 import { ErpApiError } from '../../src/erp/client.js';
 
 describe('bot formatters', () => {
+  it('composes sale notes from remarks, payment wording and message prices', () => {
+    expect(
+      composeSaleNotes({
+        notes: 'Отгрузил грузчик',
+        paymentNote: 'Перечисление',
+        items: [{ productQuery: 'Пена', unitPrice: 470000, priceUnit: 'pcs' }],
+      }),
+    ).toBe("Отгрузил грузчик\nTo'lov: Перечисление\nXabardagi narxlar: Пена 470000/шт");
+    expect(composeSaleNotes({ notes: null, paymentNote: null, items: [] })).toBeNull();
+  });
+
+  it('words the duplicate warning as an identical existing request', () => {
+    const text = formatSaleSummary({
+      client: { id: 1, name: 'Alfa', companyName: null, phone: null, address: null },
+      salesperson: { id: 4, email: 's@mtprofi.uz' },
+      saleDate: '2026-12-22',
+      deliveryAddress: null,
+      notes: null,
+      isDuplicate: true,
+      items: [],
+    });
+
+    expect(text).toContain("xuddi shunday so'rov allaqachon mavjud");
+  });
+
   it('escapes HTML special characters safely', () => {
     expect(escapeHtml('A < B & "C"')).toBe('A &lt; B &amp; &quot;C&quot;');
   });

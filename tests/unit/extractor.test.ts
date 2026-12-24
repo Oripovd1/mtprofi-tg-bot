@@ -59,6 +59,24 @@ describe('ExtractedReleaseSchema', () => {
       }),
     ).toThrow();
   });
+
+  it('accepts a line with a price but no quantity, and a payment note', () => {
+    const parsed = ExtractedReleaseSchema.parse({
+      isWarehouseRelease: true,
+      clientQuery: 'Алфа ферма',
+      salespersonQuery: null,
+      saleDate: '2026-12-23',
+      deliveryAddress: null,
+      notes: null,
+      paymentNote: 'Перечисление',
+      items: [
+        { productQuery: 'Куфит300', quantity: null, unit: null, unitPrice: 26500, priceUnit: null },
+      ],
+    });
+
+    expect(parsed.items[0]).toMatchObject({ quantity: null, unitPrice: 26500 });
+    expect(parsed.paymentNote).toBe('Перечисление');
+  });
 });
 
 describe('AzureOpenAiReleaseExtractor', () => {
@@ -94,7 +112,14 @@ describe('AzureOpenAiReleaseExtractor', () => {
     expect(result.clientQuery).toBe('Али ака');
     expect(result.salespersonQuery).toBe('Сардор');
     expect(result.items).toEqual([
-      { productQuery: 'сут кукуни 26%', quantity: 10, discountPct: undefined },
+      {
+        productQuery: 'сут кукуни 26%',
+        quantity: 10,
+        unit: null,
+        unitPrice: null,
+        priceUnit: null,
+        discountPct: undefined,
+      },
     ]);
 
     const callArg = createCompletion.mock.calls[0]?.[0] as {

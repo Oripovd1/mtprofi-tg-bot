@@ -52,6 +52,21 @@ describe('parseEnv', () => {
     );
   });
 
+  it('parses TELEGRAM_SALESPERSONS and rejects malformed entries', () => {
+    expect(parseEnv(validEnv).salespersonByTelegramId.size).toBe(0);
+    const config = parseEnv({
+      ...validEnv,
+      TELEGRAM_SALESPERSONS: '101:Sardor@mtprofi.uz, 102:malika@mtprofi.uz',
+    });
+    expect([...config.salespersonByTelegramId]).toEqual([
+      [101, 'sardor@mtprofi.uz'],
+      [102, 'malika@mtprofi.uz'],
+    ]);
+    expect(() => parseEnv({ ...validEnv, TELEGRAM_SALESPERSONS: 'sardor' })).toThrow(
+      /TELEGRAM_SALESPERSONS/,
+    );
+  });
+
   it('rejects invalid URLs and never leaks secret values in error messages', () => {
     let caught: unknown;
     try {

@@ -25,6 +25,18 @@ Workers already report outgoing goods in a dedicated Telegram group. Today, thos
    - **Cancel**: bot edits the summary message to mark it cancelled and sends nothing to the ERP.
    - **ERP error (`4xx`)**: bot maps the error `code` + `params` (never relying on `message` wording) to a clear Uzbek explanation in the group and leaves retryable/fixable drafts handled cleanly; `5xx`/network errors retry with the same `releaseKey`.
 
+### Real message format (2026-12-24)
+
+The group's real messages differ from the examples above. The [design](./docs/superpowers/specs/2026-12-24-sample-message-handling-design.md) has the details; where the text above differs, these rules apply:
+
+- **Payment wording** goes to the sale notes. `paymentMethod` stays `cash`.
+- **Pieces** are converted to kg by the product's pack size (`quantity × packSize`).
+- **Prices:** a message price is per the unit written next to it, else the item's unit, else kg. A price below the ERP price becomes a discount of up to 20%; a larger difference or a higher price only shows a ⚠️. A written discount is used as is.
+- **Missing quantity** is asked, one item at a time (also when the unit is missing, or pieces are given for a product without a pack size). A reply fills only the item that was asked about.
+- **Salesperson:** a name in the message wins. If none is named, the poster's salesperson from `TELEGRAM_SALESPERSONS` is the default; otherwise the bot asks.
+- **Names:** a client or product without an exact ERP match is matched by a second model call ([ADR-004](./docs/decisions/004-second-model-call-for-catalog-matching.md)).
+- **Duplicates:** the summary warns when another draft that was not cancelled has the same client, date, products and quantities. Confirm stays available.
+
 ## ERP Integration Contract
 
 Full API details live in [telegram-bot-api-guide.md](./telegram-bot-api-guide.md). Key rules enforced by this spec:
@@ -194,7 +206,7 @@ export type ExtractedRelease = z.infer<typeof ExtractedReleaseSchema>;
 - **Edit/approve/cancel/pay ERP sales from Telegram** — V2/ERP-only: per `telegram-bot-api-guide.md`, the bot only creates `created` / `unpaid` sales.
 - **Creating clients or modifying products/prices/stock** — ERP-only: unsupported by the `/bot/*` API.
 - **Incoming warehouse receipts, transfers, or returns** — V2: separate ERP workflows.
-- **Per-worker ERP authentication / Telegram-to-ERP user mapping** — V2: ERP records *Telegram bot* as `createdBy`.
+- **Per-worker ERP authentication (only a default-salesperson mapping exists)** — V2: ERP records *Telegram bot* as `createdBy`.
 - **Voice message transcription or photo/waybill OCR** — V2: V1 handles text messages only.
 - **Persistent database (PostgreSQL/Redis) for pending drafts** — Deferred unless Azure container restarts require surviving across multi-hour pending confirmations.
 

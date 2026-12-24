@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBot } from '../../src/bot/bot.js';
 import type { ErpClient } from '../../src/erp/client.js';
 import type { ReleaseExtractor } from '../../src/parser/extractor.js';
+import type { ResolveRequest } from '../../src/parser/resolver.js';
 import { InMemoryPendingSaleStore } from '../../src/state/pending-sales.js';
 
 interface RecordedApiCall {
@@ -59,7 +60,10 @@ function createTestBot(overrides: {
       saleDate: null,
       deliveryAddress: null,
       notes: null,
-      items: [{ productQuery: 'MP-26', quantity: 10 }],
+      paymentNote: null,
+      items: [
+        { productQuery: 'MP-26', quantity: 10, unit: 'kg', unitPrice: null, priceUnit: null },
+      ],
     }),
     ...overrides.extractor,
   };
@@ -72,6 +76,12 @@ function createTestBot(overrides: {
     erp,
     extractor,
     store,
+    resolver: {
+      resolve: vi.fn(async (r: ResolveRequest) => ({
+        clientIds: r.clients.map((c) => c.id),
+        productIds: r.productQueries.map(() => r.products.map((p) => p.id)),
+      })),
+    },
   });
 
   bot.botInfo = {
@@ -179,7 +189,10 @@ describe('Bot message & selection flow', () => {
           saleDate: null,
           deliveryAddress: null,
           notes: null,
-          items: [{ productQuery: 'MP-26', quantity: 10 }],
+          paymentNote: null,
+          items: [
+            { productQuery: 'MP-26', quantity: 10, unit: 'kg', unitPrice: null, priceUnit: null },
+          ],
         }),
       },
     });
@@ -253,7 +266,10 @@ describe('Bot message & selection flow', () => {
           saleDate: null,
           deliveryAddress: null,
           notes: null,
-          items: [{ productQuery: 'MP-26', quantity: 10 }],
+          paymentNote: null,
+          items: [
+            { productQuery: 'MP-26', quantity: 10, unit: 'kg', unitPrice: null, priceUnit: null },
+          ],
         }),
       },
       erp: {
@@ -327,7 +343,10 @@ describe('Bot message & selection flow', () => {
             saleDate: null,
             deliveryAddress: null,
             notes: null,
-            items: [{ productQuery: 'MP-26', quantity: 2 }],
+            paymentNote: null,
+            items: [
+              { productQuery: 'MP-26', quantity: 2, unit: 'kg', unitPrice: null, priceUnit: null },
+            ],
           })
           .mockResolvedValueOnce({
             isWarehouseRelease: true,
@@ -336,7 +355,10 @@ describe('Bot message & selection flow', () => {
             saleDate: null,
             deliveryAddress: null,
             notes: null,
-            items: [{ productQuery: 'MP-26', quantity: 2 }],
+            paymentNote: null,
+            items: [
+              { productQuery: 'MP-26', quantity: 2, unit: 'kg', unitPrice: null, priceUnit: null },
+            ],
           })
           .mockResolvedValueOnce({
             isWarehouseRelease: true,
@@ -372,7 +394,10 @@ describe('Bot message & selection flow', () => {
           saleDate: null,
           deliveryAddress: null,
           notes: null,
-          items: [{ productQuery: 'MP-26', quantity: 1 }],
+          paymentNote: null,
+          items: [
+            { productQuery: 'MP-26', quantity: 1, unit: 'kg', unitPrice: null, priceUnit: null },
+          ],
         }),
       },
     });
@@ -402,7 +427,16 @@ describe('Bot message & selection flow', () => {
             saleDate: null,
             deliveryAddress: null,
             notes: null,
-            items: [{ productQuery: 'Unknown Product', quantity: 1 }],
+            paymentNote: null,
+            items: [
+              {
+                productQuery: 'Unknown Product',
+                quantity: 1,
+                unit: 'kg',
+                unitPrice: null,
+                priceUnit: null,
+              },
+            ],
           }),
       },
       erp: {
@@ -426,6 +460,7 @@ describe('Bot message & selection flow', () => {
       erp: {
         getProducts: vi
           .fn()
+          .mockResolvedValueOnce({ items: [], total: 0 })
           .mockResolvedValueOnce({ items: [], total: 0 })
           .mockRejectedValueOnce(new Error('Network down')),
       },

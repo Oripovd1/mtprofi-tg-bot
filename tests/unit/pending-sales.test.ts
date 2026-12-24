@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { InMemoryPendingSaleStore, type NewPendingDraft } from '../../src/state/pending-sales.js';
+import {
+  InMemoryPendingSaleStore,
+  nextQuestion,
+  type NewPendingDraft,
+} from '../../src/state/pending-sales.js';
 
 function makeDraft(overrides: Partial<NewPendingDraft> = {}): NewPendingDraft {
   return {
@@ -9,6 +13,7 @@ function makeDraft(overrides: Partial<NewPendingDraft> = {}): NewPendingDraft {
     saleDate: '2026-12-05',
     deliveryAddress: null,
     notes: null,
+    paymentNote: null,
     client: {
       status: 'resolved',
       client: {
@@ -27,6 +32,9 @@ function makeDraft(overrides: Partial<NewPendingDraft> = {}): NewPendingDraft {
       {
         productQuery: 'MP-26',
         quantity: 10,
+        unit: 'kg',
+        unitPrice: null,
+        priceUnit: 'kg',
         resolution: {
           status: 'resolved',
           product: {
@@ -57,6 +65,23 @@ describe('InMemoryPendingSaleStore', () => {
     expect(store.get(draft.id)?.status).toBe('awaiting_input');
     expect(store.findByPromptMessage(-1001234567890, 999)?.id).toBe(draft.id);
     expect(draft.id.length).toBeLessThanOrEqual(16);
+  });
+
+  it('waits for a missing quantity and flags an identical draft', () => {
+    const store = new InMemoryPendingSaleStore();
+    const open = makeDraft();
+    open.items[0]!.quantity = null;
+    const draft = store.create(open);
+    expect(draft.status).toBe('awaiting_input');
+    expect(nextQuestion(draft)).toBe('quantity');
+
+    expect(store.setItemQuantity(draft.id, 0, 10, 'kg')?.status).toBe('ready');
+    expect(store.hasDuplicate(draft.id)).toBe(false);
+
+    const other = store.create(makeDraft());
+    expect(store.hasDuplicate(other.id)).toBe(true);
+    store.markCancelled(draft.id);
+    expect(store.hasDuplicate(other.id)).toBe(false);
   });
 
   it('enforces single Confirm lock and allows release on error', () => {

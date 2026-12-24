@@ -1,6 +1,7 @@
 import { Bot } from 'grammy';
 import type { ErpClient } from '../erp/client.js';
 import type { ReleaseExtractor } from '../parser/extractor.js';
+import type { CatalogResolver } from '../parser/resolver.js';
 import type { PendingSaleStore } from '../state/pending-sales.js';
 import { createCallbackHandler } from './handlers/callback.js';
 import { createMessageHandler } from './handlers/message.js';
@@ -12,6 +13,8 @@ export interface CreateBotOptions {
   erp: ErpClient;
   extractor: ReleaseExtractor;
   store: PendingSaleStore;
+  resolver: CatalogResolver;
+  salespersonByTelegramId?: ReadonlyMap<number, string>;
   onError?: (error: unknown) => void;
 }
 
@@ -60,6 +63,8 @@ export function createBot(options: CreateBotOptions): Bot {
       erp: options.erp,
       extractor: options.extractor,
       store: options.store,
+      resolver: options.resolver,
+      salespersonByTelegramId: options.salespersonByTelegramId ?? new Map(),
     }),
   );
 

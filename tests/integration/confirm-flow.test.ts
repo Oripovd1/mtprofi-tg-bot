@@ -195,6 +195,7 @@ describe('Bot Confirm & Cancel flow', () => {
     const editCall = apiCalls.find((c) => c.method === 'editMessageText');
     expect(String(editCall?.payload.text)).toContain('SAL-2026-0042');
     expect(String(editCall?.payload.text)).toContain('Dilshod');
+    expect(JSON.stringify(apiCalls)).not.toContain('ERP');
   });
 
   it('reports the created sale, not an ERP error, when editing the summary fails', async () => {
@@ -567,6 +568,7 @@ describe('Bot Confirm & Cancel flow', () => {
     await bot.handleUpdate(makeCallbackUpdate(noPriceData));
     const editCall = apiCalls.find((c) => c.method === 'editMessageText');
     expect(String(editCall?.payload.text)).toContain('narx belgilanmagan');
+    expect(String(editCall?.payload.text)).not.toContain('ERP');
 
     // Already cancelled draft cannot be cancelled or confirmed again, and unknown action is handled
     const cancelAgainData = noPriceData.replace(/^pr:/, 'no:').split(':').slice(0, 2).join(':');

@@ -271,7 +271,7 @@ async function handleNewGroupMessage(
       : matchClients(clientQuery, clientCandidates);
     if (clientMatch.status === 'not_found') {
       await ctx.reply(
-        `⚠️ Mijoz <b>«${escapeHtml(clientQuery)}»</b> ERP tizimida topilmadi. Avval ERP tizimiga mijozni kiriting.`,
+        `⚠️ Mijoz <b>«${escapeHtml(clientQuery)}»</b> tizimda topilmadi. Avval tizimga mijozni kiriting.`,
         { parse_mode: 'HTML', reply_parameters: replyTo(messageId) },
       );
       return;
@@ -285,7 +285,7 @@ async function handleNewGroupMessage(
     const missingProduct = itemResolutions.find((r) => r.match.status === 'not_found');
     if (missingProduct) {
       await ctx.reply(
-        `⚠️ Mahsulot <b>«${escapeHtml(missingProduct.item.productQuery)}»</b> ERP tizimida topilmadi.`,
+        `⚠️ Mahsulot <b>«${escapeHtml(missingProduct.item.productQuery)}»</b> tizimda topilmadi.`,
         { parse_mode: 'HTML', reply_parameters: replyTo(messageId) },
       );
       return;
@@ -294,7 +294,7 @@ async function handleNewGroupMessage(
     const unpricedProduct = itemResolutions.find((r) => r.match.status === 'no_price');
     if (unpricedProduct && unpricedProduct.match.status === 'no_price') {
       await ctx.reply(
-        `⚠️ Mahsulot <b>«${escapeHtml(unpricedProduct.match.product.name)}»</b> uchun ERP tizimida amaldagi narx belgilanmagan.`,
+        `⚠️ Mahsulot <b>«${escapeHtml(unpricedProduct.match.product.name)}»</b> uchun tizimda amaldagi narx belgilanmagan.`,
         { parse_mode: 'HTML', reply_parameters: replyTo(messageId) },
       );
       return;

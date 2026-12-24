@@ -453,6 +453,7 @@ describe('Bot message & selection flow', () => {
 
     await bot.handleUpdate(makeGroupMessageUpdate('Unknown Clientga 1 ta', { messageId: 302 }));
     expect(String(apiCalls[1]?.payload.text)).toContain('topilmadi');
+    expect(String(apiCalls[1]?.payload.text)).not.toContain('ERP');
   });
 
   it('reports missing product and handles ERP errors during catalog lookup', async () => {
@@ -468,6 +469,7 @@ describe('Bot message & selection flow', () => {
 
     await bot.handleUpdate(makeGroupMessageUpdate('Azizga 1 ta MissingProd', { messageId: 401 }));
     expect(String(apiCalls[0]?.payload.text)).toContain('topilmadi');
+    expect(String(apiCalls[0]?.payload.text)).not.toContain('ERP');
 
     await bot.handleUpdate(makeGroupMessageUpdate('Azizga 1 ta MP-26', { messageId: 402 }));
     expect(String(apiCalls[1]?.payload.text)).toContain('xatolik');

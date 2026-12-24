@@ -50,10 +50,11 @@ The comment in `src/server.ts` ("Handler errors still reach bot.catch via handle
   so a new call site cannot silently omit the flag.
 - The message is then sent without a quote. Text and keyboard are unchanged.
 
-### 3. A failed Confirm toast does not strand the draft
+### 3. A failed button toast does not strand the draft
 
-- If `answerCallbackQuery` fails after the confirm lock is taken, log one `level: "warn"` line,
-  `event: "callback_answer_failed"`, and continue to `POST /bot/sales`: Confirm was already tapped.
+- For taps that change the draft (Confirm, Cancel, client, product, salesperson): if
+  `answerCallbackQuery` fails, log one `level: "warn"` line, `event: "callback_answer_failed"`,
+  and carry on (Confirm still calls `POST /bot/sales`; the others still update the message).
 
 ## Accepted Trade-off
 

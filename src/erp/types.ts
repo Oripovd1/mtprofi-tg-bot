@@ -68,7 +68,8 @@ export const BotSaleSchema = z.object({
     name: z.string(),
     companyName: z.string().nullable(),
   }),
-  createdBy: SalespersonSchema,
+  // For bot sales this is the ERP's service account, whose "email" is the label "Telegram bot".
+  createdBy: z.object({ id: z.number().int(), email: z.string() }),
   salesperson: SalespersonSchema,
   createdAt: z.string(),
   paymentMethod: z.enum(['cash', 'bank_transfer', 'card']),

@@ -175,6 +175,8 @@ BotSale     { id, number, status: created|approved|canceled, isPaid, saleDate, t
 Paginated<T> { items: T[], total }
 ```
 
+On a bot sale, `createdBy` is the ERP's service account: its `email` is the label `Telegram bot`, not an email address.
+
 ---
 
 Questions about the API: contact the ERP development team. The bot's own messages, buttons and group behaviour are up to you.

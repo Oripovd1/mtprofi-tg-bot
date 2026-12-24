@@ -129,7 +129,8 @@ describe('HttpErpClient', () => {
       saleDate: '2026-12-04',
       total: '500000.00',
       client: { id: 12, name: 'Aziz Karimov', companyName: 'Karimov Foods' },
-      createdBy: { id: 77, email: 'bot@mtprofi.uz' },
+      // The ERP's service account stores a display name, not an address.
+      createdBy: { id: 77, email: 'Telegram bot' },
       salesperson: { id: 4, email: 'sardor@mtprofi.uz' },
       createdAt: '2026-12-04T09:15:02.000Z',
       paymentMethod: 'cash' as const,

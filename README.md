@@ -18,6 +18,7 @@ Telegram group bot for the Milk Tex Profi Nest.js ERP. It monitors authorized Te
    - `ERP_API_BASE_URL` (e.g. `https://api.<domain>/api/v1`), `ERP_API_TOKEN`
    - `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_DEPLOYMENT`, `AZURE_OPENAI_API_VERSION`
    - `PORT` (default `3000`), `TZ` (default `Asia/Tashkent`), `DRAFT_TTL_HOURS` (default `24`)
+   - `TELEGRAM_SALESPERSONS` (optional, `<telegram user id>:<erp email>,...`): the default salesperson for releases a person posts without naming one. To find a user ID, have that person message [@userinfobot](https://t.me/userinfobot), which replies with their numeric ID. The email must be one the ERP lists as a salesperson.
 4. **Verify locally:**
    ```bash
    pnpm typecheck && pnpm lint && pnpm format:check && pnpm test --coverage
@@ -52,12 +53,15 @@ src/
 ├── config/env.ts            # Zod-validated environment configuration
 ├── parser/
 │   ├── schema.ts            # ExtractedRelease Zod schema
-│   └── extractor.ts         # Azure OpenAI strict json_schema classifier/extractor
+│   ├── extractor.ts         # Azure OpenAI strict json_schema classifier/extractor
+│   └── resolver.ts          # Second model call: match unmatched names to ERP records
 ├── erp/
 │   ├── types.ts             # Zod schemas matching telegram-bot-api-guide.md
 │   ├── format.ts            # 2-decimal string formatting, Asia/Tashkent dates, releaseKey
 │   ├── client.ts            # /bot/* HTTP client (Bearer auth, X-Requested-With, retries)
-│   └── matcher.ts           # Uzbek Latin/Cyrillic matching for clients, products, salespeople
+│   ├── matcher.ts           # Uzbek Latin/Cyrillic matching for clients, products, salespeople
+│   ├── pricing.ts           # Piece-to-kg conversion, price discounts, quantity replies
+│   └── catalog.ts           # Fetch every page of a client or product list
 ├── state/
 │   └── pending-sales.ts     # In-memory 24h TTL draft store & Confirm lock
 └── bot/
@@ -65,7 +69,7 @@ src/
     ├── prompts.ts           # Multi-step clarification & Confirm/Cancel keyboard builder
     ├── formatters.ts        # Uzbek HTML summaries and ERP error code messages
     └── handlers/
-        ├── message.ts       # Group release messages + salesperson reply resolution
+        ├── message.ts       # Group release messages + quantity and salesperson replies
         └── callback.ts      # Inline selection, Confirm (POST /bot/sales), and Cancel
 ```
 
@@ -77,4 +81,5 @@ src/
 - [ADR-001](./docs/decisions/001-standalone-typescript-webhook-service.md) — Standalone TypeScript `grammY` HTTPS webhook service
 - [ADR-002](./docs/decisions/002-azure-openai-uzbek-extraction.md) — Azure OpenAI Uzbek extraction & fixed cash defaults
 - [ADR-003](./docs/decisions/003-in-memory-drafts-and-release-key-idempotency.md) — In-memory draft store & `releaseKey` idempotency
+- [ADR-004](./docs/decisions/004-second-model-call-for-catalog-matching.md) — Second model call for catalog matching
 - [tasks/plan.md](./tasks/plan.md) & [tasks/todo.md](./tasks/todo.md) — V1 implementation plan and task breakdown

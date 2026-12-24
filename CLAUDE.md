@@ -8,7 +8,7 @@ Telegram group bot that turns unstructured **Uzbek (Latin + Cyrillic)** warehous
 |---|---|
 | Requirements, boundaries, success criteria | `SPEC.md` (approved V1, wins on conflict) |
 | ERP endpoints, payload/response shapes, error codes | `telegram-bot-api-guide.md` |
-| Why the architecture is what it is | `docs/decisions/00{1,2,3}-*.md` |
+| Why the architecture is what it is | `docs/decisions/00{1,2,3,4}-*.md` |
 | Task status / next task | `tasks/todo.md`, `tasks/plan.md` |
 
 `docs/intent/warehouse-sale-bot.md` still mentions Russian; Russian was deferred to V2 (SPEC.md, ADR-002). V1 is Uzbek-only.
@@ -31,8 +31,8 @@ Node >=20, pnpm, TypeScript 5 strict ESM (`NodeNext`, `noUncheckedIndexedAccess`
 - `src/index.ts`: startup wiring (`await bot.init()` before serving), graceful shutdown
 - `src/server.ts`: Node `http` handler, `POST /webhook/telegram` (secret-token check) and `GET /health`
 - `src/config/env.ts`: zod env schema
-- `src/parser/`: `ExtractedRelease` schema + Azure OpenAI extractor (`ReleaseExtractor`)
-- `src/erp/`: zod types, `format.ts` (2-decimal strings, Tashkent dates, `releaseKey`), `client.ts` (`ErpClient`, `ErpApiError`, retries), `matcher.ts` (Cyrillic→Latin matching)
+- `src/parser/`: `ExtractedRelease` schema + Azure OpenAI extractor (`ReleaseExtractor`), `resolver.ts` (`CatalogResolver`: second model call for unmatched names)
+- `src/erp/`: zod types, `format.ts` (2-decimal strings, Tashkent dates, `releaseKey`), `client.ts` (`ErpClient`, `ErpApiError`, retries), `matcher.ts` (Cyrillic→Latin matching), `pricing.ts` (pieces→kg, discounts, quantity replies), `catalog.ts` (fetch all pages)
 - `src/state/pending-sales.ts`: `PendingSaleStore` / `InMemoryPendingSaleStore` (TTL, confirm lock)
 - `src/bot/`: `bot.ts` (group allowlist, error boundary), `prompts.ts`, `formatters.ts` (Uzbek HTML + error-code text), `handlers/{message,callback}.ts`
 - `tests/unit/`, `tests/integration/`: mirror `src/`; integration tests drive real grammY `Update`s through `createBot` with mocked deps

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBot } from '../../src/bot/bot.js';
 import { ErpApiError, type ErpClient } from '../../src/erp/client.js';
 import type { ReleaseExtractor } from '../../src/parser/extractor.js';
+import type { ResolveRequest } from '../../src/parser/resolver.js';
 import { InMemoryPendingSaleStore } from '../../src/state/pending-sales.js';
 
 interface RecordedApiCall {
@@ -74,7 +75,17 @@ function setupConfirmTest(
       saleDate: '2026-12-05',
       deliveryAddress: null,
       notes: '2-darvoza',
-      items: [{ productQuery: 'MP-26', quantity: 10, discountPct: 5 }],
+      paymentNote: null,
+      items: [
+        {
+          productQuery: 'MP-26',
+          quantity: 10,
+          unit: 'kg',
+          unitPrice: null,
+          priceUnit: null,
+          discountPct: 5,
+        },
+      ],
     }),
     ...overrides.extractor,
   };
@@ -87,6 +98,12 @@ function setupConfirmTest(
     erp,
     extractor,
     store,
+    resolver: {
+      resolve: vi.fn(async (r: ResolveRequest) => ({
+        clientIds: r.clients.map((c) => c.id),
+        productIds: r.productQueries.map(() => r.products.map((p) => p.id)),
+      })),
+    },
   });
 
   bot.botInfo = {
@@ -281,7 +298,10 @@ describe('Bot Confirm & Cancel flow', () => {
           saleDate: null,
           deliveryAddress: null,
           notes: null,
-          items: [{ productQuery: 'MP-26', quantity: 2 }],
+          paymentNote: null,
+          items: [
+            { productQuery: 'MP-26', quantity: 2, unit: 'kg', unitPrice: null, priceUnit: null },
+          ],
         }),
       },
     });
@@ -396,7 +416,16 @@ describe('Bot Confirm & Cancel flow', () => {
           saleDate: null,
           deliveryAddress: null,
           notes: null,
-          items: [{ productQuery: 'Milk powder', quantity: 5 }],
+          paymentNote: null,
+          items: [
+            {
+              productQuery: 'Milk powder',
+              quantity: 5,
+              unit: 'kg',
+              unitPrice: null,
+              priceUnit: null,
+            },
+          ],
         }),
       },
       erp: {
@@ -472,7 +501,16 @@ describe('Bot Confirm & Cancel flow', () => {
           saleDate: null,
           deliveryAddress: null,
           notes: null,
-          items: [{ productQuery: 'Milk powder', quantity: 5 }],
+          paymentNote: null,
+          items: [
+            {
+              productQuery: 'Milk powder',
+              quantity: 5,
+              unit: 'kg',
+              unitPrice: null,
+              priceUnit: null,
+            },
+          ],
         }),
       },
       erp: {
@@ -543,7 +581,10 @@ describe('Bot Confirm & Cancel flow', () => {
           saleDate: null,
           deliveryAddress: null,
           notes: null,
-          items: [{ productQuery: 'MP-26', quantity: 2 }],
+          paymentNote: null,
+          items: [
+            { productQuery: 'MP-26', quantity: 2, unit: 'kg', unitPrice: null, priceUnit: null },
+          ],
         }),
       },
       erp: {

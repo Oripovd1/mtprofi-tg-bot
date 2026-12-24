@@ -58,6 +58,7 @@ const WAREHOUSE_RELEASE_JSON_SCHEMA: Record<string, unknown> = {
     'saleDate',
     'deliveryAddress',
     'notes',
+    'paymentNote',
     'items',
   ],
   properties: {
@@ -67,15 +68,19 @@ const WAREHOUSE_RELEASE_JSON_SCHEMA: Record<string, unknown> = {
     saleDate: { type: ['string', 'null'] },
     deliveryAddress: { type: ['string', 'null'] },
     notes: { type: ['string', 'null'] },
+    paymentNote: { type: ['string', 'null'] },
     items: {
       type: 'array',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['productQuery', 'quantity', 'discountPct'],
+        required: ['productQuery', 'quantity', 'unit', 'unitPrice', 'priceUnit', 'discountPct'],
         properties: {
           productQuery: { type: 'string' },
-          quantity: { type: 'number' },
+          quantity: { type: ['number', 'null'] },
+          unit: { type: ['string', 'null'], enum: ['kg', 'pcs', null] },
+          unitPrice: { type: ['number', 'null'] },
+          priceUnit: { type: ['string', 'null'], enum: ['kg', 'pcs', null] },
           discountPct: { type: ['number', 'null'] },
         },
       },
@@ -83,28 +88,31 @@ const WAREHOUSE_RELEASE_JSON_SCHEMA: Record<string, unknown> = {
   },
 };
 
+export function createAzureCompletion(options: AzureOpenAiExtractorOptions): CreateCompletionFn {
+  if (options.createCompletion) {
+    return options.createCompletion;
+  }
+  if (!options.endpoint || !options.apiKey || !options.apiVersion) {
+    throw new Error(
+      'Azure OpenAI requires endpoint, apiKey, and apiVersion when createCompletion is not injected',
+    );
+  }
+  const client = new AzureOpenAI({
+    endpoint: options.endpoint,
+    apiKey: options.apiKey,
+    apiVersion: options.apiVersion,
+    deployment: options.deployment,
+  });
+  return (req) => client.chat.completions.create(req);
+}
+
 export class AzureOpenAiReleaseExtractor implements ReleaseExtractor {
   private readonly deployment: string;
   private readonly createCompletion: CreateCompletionFn;
 
   constructor(options: AzureOpenAiExtractorOptions) {
     this.deployment = options.deployment;
-    if (options.createCompletion) {
-      this.createCompletion = options.createCompletion;
-    } else {
-      if (!options.endpoint || !options.apiKey || !options.apiVersion) {
-        throw new Error(
-          'AzureOpenAiReleaseExtractor requires endpoint, apiKey, and apiVersion when createCompletion is not injected',
-        );
-      }
-      const client = new AzureOpenAI({
-        endpoint: options.endpoint,
-        apiKey: options.apiKey,
-        apiVersion: options.apiVersion,
-        deployment: options.deployment,
-      });
-      this.createCompletion = (req) => client.chat.completions.create(req);
-    }
+    this.createCompletion = createAzureCompletion(options);
   }
 
   async extract(messageText: string, options: ExtractOptions = {}): Promise<ExtractedRelease> {
@@ -117,6 +125,7 @@ export class AzureOpenAiReleaseExtractor implements ReleaseExtractor {
         saleDate: null,
         deliveryAddress: null,
         notes: null,
+        paymentNote: null,
         items: [],
       };
     }
@@ -170,15 +179,24 @@ function buildSystemPrompt(referenceDate?: string): string {
   return [
     'You extract structured warehouse release (goods outgoing / sotuv / chiqim) data from Uzbek (Latin and Cyrillic) Telegram group messages.',
     dateContext,
+    'A typical release message is: a date (DD.MM.YYYY), the client name, numbered or dashed product lines with quantity and unit price, then payment, loading and delivery remarks. Such a message is a release even without a word meaning "sold".',
     'Rules:',
-    '1. If the message is casual chat, greeting, question, or NOT reporting outgoing goods/sales, set isWarehouseRelease=false, all nullable fields to null, and items=[].',
-    '2. If the message reports outgoing goods/a sale, set isWarehouseRelease=true and extract:',
-    '   - clientQuery: client or company name mentioned (strip Uzbek suffixes like -ga/-ka/-qa/-dan/-uchun when clear, e.g. "Ali akaga" -> "Ali aka", "StroyServisga" -> "StroyServis"), or null if omitted.',
-    '   - salespersonQuery: salesperson name or email if mentioned (e.g. "sotuvchi Sardor", "менежер Малика"), or null if omitted.',
-    '   - saleDate: YYYY-MM-DD only if a specific date is explicitly mentioned in the message; otherwise null.',
-    '   - deliveryAddress: delivery address if explicitly mentioned; otherwise null.',
-    '   - notes: extra warehouse/gate/driver notes if present; otherwise null.',
-    '   - items: each product with productQuery (clean product name/SKU without quantity/unit words), numeric quantity (> 0), and discountPct (0-100) or null.',
-    '3. Do not invent missing fields. Payment method is always cash and does not need extraction.',
+    '1. Casual chat, greetings and questions: isWarehouseRelease=false, nullable fields null, items=[].',
+    '2. For a release set isWarehouseRelease=true and extract:',
+    '   - clientQuery: the client or company, usually the line after the date. Strip suffixes like -ga/-ka/-dan when clear. Null if absent.',
+    '   - salespersonQuery: only when someone is named as the seller or owner of the client, e.g. "sotuvchi Sardor" or "Бекзодни клиенти" -> "Бекзод". People who loaded or delivered goods, or received money, are NOT salespeople.',
+    '   - saleDate: convert the written date to YYYY-MM-DD, even if it is not today; null if no date is written.',
+    '   - deliveryAddress: only a real address. A delivery method or courier ("Доставка яндекс") is not an address.',
+    '   - paymentNote: the payment wording copied verbatim (e.g. "Перечисление", "Пули нахт", "пули мани картамга ташади"); null if absent.',
+    '   - notes: other remarks verbatim (who loaded, delivery method, cash kept for expenses); null if none.',
+    '3. Each item:',
+    '   - productQuery: the product name or nickname without quantity, unit or price.',
+    '   - quantity and unit: "300кг" -> 300, "kg"; "3шт" or "8 шт" -> 3 or 8, "pcs". If no quantity is written, both null.',
+    '   - A number glued to a name is part of the name: "Куфит300 26.500" is product "Куфит300", quantity null, unitPrice 26500. "50х" and "25и" are also part of names.',
+    '   - unitPrice: price per unit. "26.500", "470 000" and "48 000" mean 26500, 470000 and 48000.',
+    '   - priceUnit: "kg" or "pcs" only if written next to the price ("сум/кг", "сум/шт"); otherwise null.',
+    '   - discountPct: only an explicitly written discount (0-100); otherwise null.',
+    '4. Do not invent missing values.',
+    'Example: "05.03.2026\\nАлфа ферма\\n1. Куфит300 26.500\\n2. Пена 3шт 470.000\\nПеречисление\\nОтгрузил грузчик" -> saleDate "2026-03-05", clientQuery "Алфа ферма", items [{Куфит300, quantity null, unit null, unitPrice 26500}, {Пена, 3, pcs, unitPrice 470000}], paymentNote "Перечисление", notes "Отгрузил грузчик".',
   ].join('\n');
 }

@@ -1,6 +1,12 @@
 import { InlineKeyboard, type Context } from 'grammy';
-import type { PendingSaleDraft, PendingSaleStore } from '../state/pending-sales.js';
-import { escapeHtml, formatSaleSummary } from './formatters.js';
+import { calculateLine } from '../erp/pricing.js';
+import type { BotProduct } from '../erp/types.js';
+import {
+  openQuantityIndex,
+  type PendingSaleDraft,
+  type PendingSaleStore,
+} from '../state/pending-sales.js';
+import { composeSaleNotes, escapeHtml, formatSaleSummary } from './formatters.js';
 
 export type RenderMode = 'reply' | 'edit';
 
@@ -12,9 +18,17 @@ export function replyTo(messageId: number) {
 export interface NextPromptPayload {
   text: string;
   replyMarkup: InlineKeyboard;
+  /** Set when the prompt asks for this item's quantity. */
+  quantityItemIndex?: number;
 }
 
-export function buildNextPrompt(draft: PendingSaleDraft): NextPromptPayload {
+export function quantityReplyExample(product: Pick<BotProduct, 'packSize'>): string {
+  return product.packSize === null
+    ? '<code>300 кг</code>'
+    : '<code>300 кг</code> yoki <code>3 шт</code>';
+}
+
+export function buildNextPrompt(draft: PendingSaleDraft, isDuplicate = false): NextPromptPayload {
   if (draft.client.status === 'ambiguous') {
     const keyboard = new InlineKeyboard();
     for (const client of draft.client.candidates) {
@@ -51,6 +65,26 @@ export function buildNextPrompt(draft: PendingSaleDraft): NextPromptPayload {
         replyMarkup: keyboard,
       };
     }
+  }
+
+  const openIndex = openQuantityIndex(draft.items);
+  const open = draft.items[openIndex];
+  if (
+    draft.items.every((item) => item.resolution.status === 'resolved') &&
+    open?.resolution.status === 'resolved'
+  ) {
+    const { product } = open.resolution;
+    return {
+      text: [
+        `⚖️ <b>«${escapeHtml(open.productQuery)}» (${escapeHtml(product.name)}) miqdori nechchi?</b>`,
+        ...(product.packSize === null
+          ? ["Bu mahsulotda qadoq hajmi ko'rsatilmagan, miqdorni kg da yozing."]
+          : []),
+        `Ushbu xabarga <b>javob (reply)</b> qaytaring: masalan ${quantityReplyExample(product)}.`,
+      ].join('\n'),
+      replyMarkup: new InlineKeyboard().text('❌ Bekor qilish', `no:${draft.id}`),
+      quantityItemIndex: openIndex,
+    };
   }
 
   if (draft.salesperson.status === 'ambiguous') {
@@ -90,15 +124,26 @@ export function buildNextPrompt(draft: PendingSaleDraft): NextPromptPayload {
       salesperson: draft.salesperson.salesperson,
       saleDate: draft.saleDate,
       deliveryAddress: draft.deliveryAddress,
-      notes: draft.notes,
+      notes: composeSaleNotes(draft),
+      isDuplicate,
       items: draft.items.map((item) => {
         if (item.resolution.status !== 'resolved') {
           throw new Error('Unreachable: item resolution verified above');
         }
+        const product = item.resolution.product;
+        const line = calculateLine(item, product);
         return {
-          product: item.resolution.product,
-          quantity: item.quantity,
-          ...(item.discountPct !== undefined ? { discountPct: item.discountPct } : {}),
+          product,
+          quantity: line.quantityKg!,
+          discountPct: line.discountPct,
+          chat: {
+            query: item.productQuery,
+            pieces: item.unit === 'pcs' ? item.quantity : null,
+            unitPrice: item.unitPrice,
+            priceUnit: item.priceUnit,
+            erpPrice: line.erpPrice,
+            ...(line.warning ? { warning: line.warning } : {}),
+          },
         };
       }),
     });
@@ -119,13 +164,20 @@ export async function renderNextStep(
   mode: RenderMode,
   replyToMessageId?: number,
 ): Promise<void> {
-  const { text, replyMarkup } = buildNextPrompt(draft);
+  const { text, replyMarkup, quantityItemIndex } = buildNextPrompt(
+    draft,
+    store.hasDuplicate(draft.id),
+  );
 
   if (mode === 'edit') {
     await ctx.editMessageText(text, {
       parse_mode: 'HTML',
       reply_markup: replyMarkup,
     });
+    const editedId = ctx.callbackQuery?.message?.message_id;
+    if (editedId !== undefined) {
+      store.attachPromptMessage(draft.id, editedId, quantityItemIndex);
+    }
     return;
   }
 
@@ -134,7 +186,7 @@ export async function renderNextStep(
     reply_markup: replyMarkup,
     ...(replyToMessageId !== undefined ? { reply_parameters: replyTo(replyToMessageId) } : {}),
   });
-  store.attachPromptMessage(draft.id, sent.message_id);
+  store.attachPromptMessage(draft.id, sent.message_id, quantityItemIndex);
 }
 
 function truncateLabel(text: string, maxLen: number): string {

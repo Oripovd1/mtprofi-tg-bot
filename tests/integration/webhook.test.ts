@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBot } from '../../src/bot/bot.js';
 import type { ErpClient } from '../../src/erp/client.js';
 import type { ReleaseExtractor } from '../../src/parser/extractor.js';
+import type { ResolveRequest } from '../../src/parser/resolver.js';
 import { createWebhookRequestHandler, createWebhookServer } from '../../src/server.js';
 import { InMemoryPendingSaleStore } from '../../src/state/pending-sales.js';
 
@@ -105,6 +106,12 @@ describe('HTTPS webhook handler', () => {
       erp,
       extractor,
       store: new InMemoryPendingSaleStore(),
+      resolver: {
+        resolve: vi.fn(async (r: ResolveRequest) => ({
+          clientIds: r.clients.map((c) => c.id),
+          productIds: r.productQueries.map(() => r.products.map((p) => p.id)),
+        })),
+      },
     });
     bot.botInfo = {
       id: 999999,
@@ -361,7 +368,10 @@ describe('HTTPS webhook handler', () => {
         saleDate: '2026-12-05',
         deliveryAddress: null,
         notes: null,
-        items: [{ productQuery: 'MP-26', quantity: 10 }],
+        paymentNote: null,
+        items: [
+          { productQuery: 'MP-26', quantity: 10, unit: 'kg', unitPrice: null, priceUnit: null },
+        ],
       }),
     };
     const bot = createBot({
@@ -371,6 +381,12 @@ describe('HTTPS webhook handler', () => {
       erp,
       extractor,
       store: new InMemoryPendingSaleStore(),
+      resolver: {
+        resolve: vi.fn(async (r: ResolveRequest) => ({
+          clientIds: r.clients.map((c) => c.id),
+          productIds: r.productQueries.map(() => r.products.map((p) => p.id)),
+        })),
+      },
     });
     bot.botInfo = {
       id: 999999,

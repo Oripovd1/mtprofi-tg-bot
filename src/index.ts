@@ -2,6 +2,7 @@ import { createBot } from './bot/bot.js';
 import { loadEnv } from './config/env.js';
 import { HttpErpClient } from './erp/client.js';
 import { AzureOpenAiReleaseExtractor } from './parser/extractor.js';
+import { AzureOpenAiCatalogResolver } from './parser/resolver.js';
 import { createWebhookServer } from './server.js';
 import { InMemoryPendingSaleStore } from './state/pending-sales.js';
 
@@ -20,6 +21,13 @@ async function main(): Promise<void> {
     deployment: config.azureOpenAiDeployment,
   });
 
+  const resolver = new AzureOpenAiCatalogResolver({
+    endpoint: config.azureOpenAiEndpoint,
+    apiKey: config.azureOpenAiApiKey,
+    apiVersion: config.azureOpenAiApiVersion,
+    deployment: config.azureOpenAiDeployment,
+  });
+
   const store = new InMemoryPendingSaleStore({
     ttlMs: config.draftTtlMs,
   });
@@ -31,6 +39,8 @@ async function main(): Promise<void> {
     erp,
     extractor,
     store,
+    resolver,
+    salespersonByTelegramId: config.salespersonByTelegramId,
   });
 
   await bot.init();

@@ -104,18 +104,21 @@ export type ClientMatchResult =
   | { status: 'ambiguous'; candidates: BotClient[] }
   | { status: 'not_found' };
 
+export function exactClientMatches(query: string, candidates: BotClient[]): BotClient[] {
+  const normalized = normalizeForMatch(query);
+  return candidates.filter(
+    (client) =>
+      normalizeForMatch(client.name) === normalized ||
+      (client.companyName !== null && normalizeForMatch(client.companyName) === normalized),
+  );
+}
+
 export function matchClients(query: string, candidates: BotClient[]): ClientMatchResult {
   if (candidates.length === 0) {
     return { status: 'not_found' };
   }
 
-  const normalizedQuery = normalizeForMatch(query);
-  const exactMatches = candidates.filter((client) => {
-    const nameMatch = normalizeForMatch(client.name) === normalizedQuery;
-    const companyMatch =
-      client.companyName !== null && normalizeForMatch(client.companyName) === normalizedQuery;
-    return nameMatch || companyMatch;
-  });
+  const exactMatches = exactClientMatches(query, candidates);
 
   if (exactMatches.length === 1 && exactMatches[0]) {
     return { status: 'resolved', client: exactMatches[0] };
@@ -133,23 +136,23 @@ export type ProductMatchResult =
   | { status: 'ambiguous'; candidates: BotProduct[] }
   | { status: 'not_found' };
 
+export function exactProductMatches(query: string, candidates: BotProduct[]): BotProduct[] {
+  const trimmed = query.trim();
+  const normalized = normalizeForMatch(trimmed);
+  return candidates.filter(
+    (product) =>
+      String(product.id) === trimmed ||
+      (product.sku !== null && normalizeForMatch(product.sku) === normalized) ||
+      normalizeForMatch(product.name) === normalized,
+  );
+}
+
 export function matchProducts(query: string, candidates: BotProduct[]): ProductMatchResult {
   if (candidates.length === 0) {
     return { status: 'not_found' };
   }
 
-  const trimmed = query.trim();
-  const normalizedQuery = normalizeForMatch(trimmed);
-
-  const exactMatches = candidates.filter((product) => {
-    if (String(product.id) === trimmed) {
-      return true;
-    }
-    if (product.sku !== null && normalizeForMatch(product.sku) === normalizedQuery) {
-      return true;
-    }
-    return normalizeForMatch(product.name) === normalizedQuery;
-  });
+  const exactMatches = exactProductMatches(query, candidates);
 
   const picked =
     exactMatches.length === 1

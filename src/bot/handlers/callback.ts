@@ -1,9 +1,15 @@
 import type { Context } from 'grammy';
 import type { ErpClient } from '../../erp/client.js';
 import { formatErpDecimal } from '../../erp/format.js';
+import { calculateLine } from '../../erp/pricing.js';
 import type { CreateSaleResult } from '../../erp/types.js';
-import type { PendingSaleDraft, PendingSaleStore } from '../../state/pending-sales.js';
 import {
+  nextQuestion,
+  type PendingSaleDraft,
+  type PendingSaleStore,
+} from '../../state/pending-sales.js';
+import {
+  composeSaleNotes,
   escapeHtml,
   formatCancelledSale,
   formatConfirmedSale,
@@ -152,9 +158,9 @@ async function handleConfirm(
   }
 
   if (
+    nextQuestion(locked) !== 'confirm' ||
     locked.client.status !== 'resolved' ||
-    locked.salesperson.status !== 'resolved' ||
-    locked.items.some((item) => item.resolution.status !== 'resolved')
+    locked.salesperson.status !== 'resolved'
   ) {
     deps.store.releaseConfirmLock(locked.id);
     await ctx.answerCallbackQuery({ text: "Ma'lumotlar to'liq tanlanmagan." });
@@ -163,6 +169,7 @@ async function handleConfirm(
 
   await answerTap(ctx, 'ERPga yuborilmoqda...');
 
+  const notes = composeSaleNotes(locked);
   let result: CreateSaleResult;
   try {
     result = await deps.erp.createSale({
@@ -172,17 +179,16 @@ async function handleConfirm(
       saleDate: locked.saleDate,
       paymentMethod: 'cash',
       ...(locked.deliveryAddress ? { deliveryAddress: locked.deliveryAddress } : {}),
-      ...(locked.notes ? { notes: locked.notes } : {}),
+      ...(notes ? { notes } : {}),
       items: locked.items.map((item) => {
         if (item.resolution.status !== 'resolved') {
           throw new Error('Unreachable: item resolution verified above');
         }
+        const line = calculateLine(item, item.resolution.product);
         return {
           productId: item.resolution.product.id,
-          quantity: formatErpDecimal(item.quantity),
-          ...(item.discountPct !== undefined
-            ? { discountPct: formatErpDecimal(item.discountPct) }
-            : {}),
+          quantity: formatErpDecimal(line.quantityKg!),
+          ...(line.discountPct > 0 ? { discountPct: formatErpDecimal(line.discountPct) } : {}),
         };
       }),
     });

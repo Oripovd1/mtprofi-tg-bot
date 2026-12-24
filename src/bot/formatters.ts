@@ -1,13 +1,39 @@
 import { ErpApiError } from '../erp/client.js';
+import type { LineInput } from '../erp/pricing.js';
 import type { BotClient, BotProduct, BotSale, Salesperson } from '../erp/types.js';
 
 export interface SummaryLineItem {
   product: BotProduct;
   quantity: number;
   discountPct?: number;
+  chat?: {
+    query: string;
+    pieces: number | null;
+    unitPrice: number | null;
+    priceUnit: 'kg' | 'pcs';
+    erpPrice: number | null;
+    warning?: 'higher' | 'too_low';
+  };
+}
+
+export function composeSaleNotes(input: {
+  notes: string | null;
+  paymentNote: string | null;
+  items: Array<Pick<LineInput, 'unitPrice' | 'priceUnit'> & { productQuery: string }>;
+}): string | null {
+  const prices = input.items
+    .filter((item) => item.unitPrice !== null)
+    .map((i) => `${i.productQuery} ${i.unitPrice}/${i.priceUnit === 'pcs' ? 'шт' : 'кг'}`);
+  const parts = [
+    input.notes,
+    input.paymentNote ? `To'lov: ${input.paymentNote}` : null,
+    prices.length > 0 ? `Xabardagi narxlar: ${prices.join('; ')}` : null,
+  ].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join('\n') : null;
 }
 
 export interface SaleSummaryInput {
+  isDuplicate?: boolean;
   client: BotClient;
   salesperson: Salesperson;
   saleDate: string;
@@ -51,7 +77,25 @@ export function formatSaleSummary(input: SaleSummaryInput): string {
     const skuLabel = item.product.sku ? ` [${escapeHtml(item.product.sku)}]` : '';
     const discountLabel = discount > 0 ? ` (-${discount}%)` : '';
 
-    return `${idx + 1}. <b>${escapeHtml(item.product.name)}</b>${skuLabel}\n   ${item.quantity.toFixed(2)}${unitLabel} × ${formatMoneyDisplay(unitPrice)}${discountLabel} = <b>${formatMoneyDisplay(lineTotal)}</b>`;
+    let chatLines = '';
+    if (item.chat) {
+      const unit = item.chat.priceUnit === 'pcs' ? 'dona' : 'kg';
+      const pieces = item.chat.pieces !== null ? ` · ${item.chat.pieces} dona` : '';
+      chatLines += `\n   ✍️ «${escapeHtml(item.chat.query)}»${pieces}`;
+      if (item.chat.unitPrice !== null) {
+        const erp =
+          item.chat.erpPrice !== null ? formatMoneyDisplay(item.chat.erpPrice) : "noma'lum";
+        chatLines += `\n   Xabarda: ${formatMoneyDisplay(item.chat.unitPrice)}/${unit} · ERP: ${erp}/${unit}`;
+      }
+      if (item.chat.warning === 'higher') {
+        chatLines += "\n   ⚠️ Xabardagi narx ERP narxidan yuqori, ERP narxi qo'llanadi.";
+      }
+      if (item.chat.warning === 'too_low') {
+        chatLines += "\n   ⚠️ Narx farqi 20% dan katta, chegirma qo'llanmadi.";
+      }
+    }
+
+    return `${idx + 1}. <b>${escapeHtml(item.product.name)}</b>${skuLabel}\n   ${item.quantity.toFixed(2)}${unitLabel} × ${formatMoneyDisplay(unitPrice)}${discountLabel} = <b>${formatMoneyDisplay(lineTotal)}</b>${chatLines}`;
   });
 
   const lines = [
@@ -68,6 +112,10 @@ export function formatSaleSummary(input: SaleSummaryInput): string {
   }
   if (input.notes) {
     lines.push(`📝 <b>Izoh:</b> ${escapeHtml(input.notes)}`);
+  }
+
+  if (input.isDuplicate) {
+    lines.push("⚠️ <b>Diqqat:</b> xuddi shunday so'rov allaqachon mavjud.");
   }
 
   lines.push(

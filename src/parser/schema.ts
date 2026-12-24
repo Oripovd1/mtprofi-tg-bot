@@ -1,8 +1,13 @@
 import { z } from 'zod';
 
+const UnitKindSchema = z.enum(['kg', 'pcs']).nullable().default(null);
+
 export const ExtractedItemSchema = z.object({
   productQuery: z.string().trim().min(1),
-  quantity: z.number().positive(),
+  quantity: z.number().positive().nullable(),
+  unit: UnitKindSchema,
+  unitPrice: z.number().positive().nullable().default(null),
+  priceUnit: UnitKindSchema,
   discountPct: z
     .number()
     .min(0)
@@ -22,6 +27,7 @@ export const ExtractedReleaseSchema = z.object({
     .nullable(),
   deliveryAddress: z.string().trim().min(1).nullable(),
   notes: z.string().trim().min(1).nullable(),
+  paymentNote: z.string().trim().min(1).nullable().default(null),
   items: z.array(ExtractedItemSchema).max(200),
 });
 

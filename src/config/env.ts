@@ -41,6 +41,25 @@ const AllowedGroupIdsSchema = z
     return ids;
   });
 
+const SalespersonMapSchema = z
+  .string()
+  .default('')
+  .transform((raw, ctx): Map<number, string> => {
+    const map = new Map<number, string>();
+    for (const part of raw.split(',').map((p) => p.trim())) {
+      if (part.length === 0) {
+        continue;
+      }
+      const match = /^(\d+):([^\s:]+@[^\s:]+)$/.exec(part);
+      if (!match?.[1] || !match[2]) {
+        ctx.addIssue({ code: 'custom', message: 'entries must be <telegram user id>:<email>' });
+        return z.NEVER;
+      }
+      map.set(Number(match[1]), match[2].toLowerCase());
+    }
+    return map;
+  });
+
 const RawEnvSchema = z.object({
   TELEGRAM_BOT_TOKEN: z.string().trim().min(1, 'is required'),
   TELEGRAM_WEBHOOK_SECRET: z.string().trim().min(1, 'is required'),
@@ -62,6 +81,7 @@ const RawEnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   TZ: z.string().trim().min(1).default('Asia/Tashkent'),
   DRAFT_TTL_HOURS: z.coerce.number().positive().default(24),
+  TELEGRAM_SALESPERSONS: SalespersonMapSchema,
 });
 
 export interface AppConfig {
@@ -77,6 +97,7 @@ export interface AppConfig {
   readonly port: number;
   readonly tz: string;
   readonly draftTtlMs: number;
+  readonly salespersonByTelegramId: ReadonlyMap<number, string>;
 }
 
 /**
@@ -105,6 +126,7 @@ export function parseEnv(raw: Record<string, string | undefined>): AppConfig {
     port: env.PORT,
     tz: env.TZ,
     draftTtlMs: env.DRAFT_TTL_HOURS * 60 * 60 * 1000,
+    salespersonByTelegramId: env.TELEGRAM_SALESPERSONS,
   };
 }
 

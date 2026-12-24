@@ -16,7 +16,7 @@ import type {
   SalespersonResolution,
 } from '../../state/pending-sales.js';
 import { escapeHtml, formatErpError } from '../formatters.js';
-import { renderNextStep } from '../prompts.js';
+import { renderNextStep, replyTo } from '../prompts.js';
 
 export interface MessageHandlerDeps {
   tz: string;
@@ -67,7 +67,7 @@ async function handleSalespersonReply(
         `⚠️ <b>«${escapeHtml(replyText)}»</b> bo'yicha sotuvchi topilmadi.\nIltimos, sotuvchi ismini yoki emailini aniqroq yozib, <b>ushbu xabarga javob (reply)</b> bering:`,
         {
           parse_mode: 'HTML',
-          reply_parameters: { message_id: ctx.message!.message_id },
+          reply_parameters: replyTo(ctx.message!.message_id),
         },
       );
       deps.store.attachPromptMessage(draft.id, sent.message_id);
@@ -87,7 +87,7 @@ async function handleSalespersonReply(
 
     if (!updated) {
       await ctx.reply("⚠️ Ushbu so'rov muddati tugagan yoki allaqachon yakunlangan.", {
-        reply_parameters: { message_id: ctx.message!.message_id },
+        reply_parameters: replyTo(ctx.message!.message_id),
       });
       return;
     }
@@ -96,7 +96,7 @@ async function handleSalespersonReply(
   } catch (error) {
     await ctx.reply(formatErpError(error), {
       parse_mode: 'HTML',
-      reply_parameters: { message_id: ctx.message!.message_id },
+      reply_parameters: replyTo(ctx.message!.message_id),
     });
   }
 }
@@ -116,7 +116,7 @@ async function handleNewGroupMessage(
   } catch {
     await ctx.reply(
       "⚠️ Xabarni tahlil qilishda xatolik yuz berdi. Iltimos, birozdan so'ng qayta urinib ko'ring.",
-      { reply_parameters: { message_id: messageId } },
+      { reply_parameters: replyTo(messageId) },
     );
     return;
   }
@@ -128,14 +128,14 @@ async function handleNewGroupMessage(
   if (extracted.items.length === 0) {
     await ctx.reply(
       "⚠️ Sotuv uchun mahsulot nomi va miqdori ko'rsatilmagan. Iltimos, to'liqroq yozing.",
-      { reply_parameters: { message_id: messageId } },
+      { reply_parameters: replyTo(messageId) },
     );
     return;
   }
 
   if (!extracted.clientQuery) {
     await ctx.reply("⚠️ Mijoz nomi ko'rsatilmagan. Iltimos, mijoz nomini ham yozing.", {
-      reply_parameters: { message_id: messageId },
+      reply_parameters: replyTo(messageId),
     });
     return;
   }
@@ -146,7 +146,7 @@ async function handleNewGroupMessage(
     if (clientMatch.status === 'not_found') {
       await ctx.reply(
         `⚠️ Mijoz <b>«${escapeHtml(extracted.clientQuery)}»</b> ERP tizimida topilmadi. Avval ERP tizimiga mijozni kiriting.`,
-        { parse_mode: 'HTML', reply_parameters: { message_id: messageId } },
+        { parse_mode: 'HTML', reply_parameters: replyTo(messageId) },
       );
       return;
     }
@@ -162,7 +162,7 @@ async function handleNewGroupMessage(
     if (missingProduct) {
       await ctx.reply(
         `⚠️ Mahsulot <b>«${escapeHtml(missingProduct.item.productQuery)}»</b> ERP tizimida topilmadi.`,
-        { parse_mode: 'HTML', reply_parameters: { message_id: messageId } },
+        { parse_mode: 'HTML', reply_parameters: replyTo(messageId) },
       );
       return;
     }
@@ -171,7 +171,7 @@ async function handleNewGroupMessage(
     if (unpricedProduct && unpricedProduct.match.status === 'no_price') {
       await ctx.reply(
         `⚠️ Mahsulot <b>«${escapeHtml(unpricedProduct.match.product.name)}»</b> uchun ERP tizimida amaldagi narx belgilanmagan.`,
-        { parse_mode: 'HTML', reply_parameters: { message_id: messageId } },
+        { parse_mode: 'HTML', reply_parameters: replyTo(messageId) },
       );
       return;
     }
@@ -226,7 +226,7 @@ async function handleNewGroupMessage(
   } catch (error) {
     await ctx.reply(formatErpError(error), {
       parse_mode: 'HTML',
-      reply_parameters: { message_id: messageId },
+      reply_parameters: replyTo(messageId),
     });
   }
 }

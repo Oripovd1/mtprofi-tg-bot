@@ -219,7 +219,10 @@ describe('Bot Confirm & Cancel flow', () => {
     expect(sentTexts.some((t) => t.includes('xatolik'))).toBe(false);
     const fallback = apiCalls.filter((c) => c.method === 'sendMessage').at(-1);
     expect(String(fallback?.payload.text)).toContain('SAL-2026-0042');
-    expect(fallback?.payload.reply_parameters).toEqual({ message_id: 80 });
+    expect(fallback?.payload.reply_parameters).toEqual({
+      message_id: 80,
+      allow_sending_without_reply: true,
+    });
   });
 
   it('cancels draft without calling ERP createSale', async () => {

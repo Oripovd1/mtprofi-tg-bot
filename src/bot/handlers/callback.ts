@@ -9,7 +9,7 @@ import {
   formatConfirmedSale,
   formatErpError,
 } from '../formatters.js';
-import { renderNextStep } from '../prompts.js';
+import { renderNextStep, replyTo } from '../prompts.js';
 
 export interface CallbackHandlerDeps {
   erp: ErpClient;
@@ -190,7 +190,7 @@ async function handleConfirm(
     deps.store.releaseConfirmLock(locked.id);
     await ctx.reply(formatErpError(error), {
       parse_mode: 'HTML',
-      reply_parameters: { message_id: locked.sourceMessageId },
+      reply_parameters: replyTo(locked.sourceMessageId),
     });
     return;
   }
@@ -203,7 +203,7 @@ async function handleConfirm(
   } catch {
     await ctx.reply(confirmedText, {
       parse_mode: 'HTML',
-      reply_parameters: { message_id: locked.sourceMessageId },
+      reply_parameters: replyTo(locked.sourceMessageId),
     });
   }
 }

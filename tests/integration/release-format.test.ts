@@ -339,7 +339,7 @@ describe('failure logs', () => {
 describe('real release format', () => {
   const item = { unit: 'kg', unitPrice: null, priceUnit: null };
 
-  it('resolves nicknames and Cyrillic clients, and defaults the salesperson to the poster', async () => {
+  it('asks to tap a client the resolver guessed, then shows the summary', async () => {
     const { bot, sent, resolve } = setup({
       release: {
         clientQuery: 'Алфа фермаси',
@@ -347,12 +347,19 @@ describe('real release format', () => {
         items: [{ ...item, productQuery: 'Кислота', quantity: 2, unit: 'pcs' }],
       },
     });
-    resolve.mockResolvedValue({ clientIds: [1], productIds: [[7]] });
+    resolve.mockResolvedValue({ clientIds: [1], productIds: [] });
 
     await bot.handleUpdate(message('release', 1));
 
-    expect(resolve).toHaveBeenCalledTimes(1);
-    const text = textOf(sent[0]);
+    expect(textOf(sent[0])).toContain('Mijozni tasdiqlang');
+    expect(buttons(sent[0])).toEqual([
+      expect.stringMatching(/^cl:.+:1$/),
+      expect.stringMatching(/^no:/),
+    ]);
+
+    await bot.handleUpdate(tap(buttons(sent[0])[0]!, 1000));
+
+    const text = textOf(sent.find((s) => s.method === 'editMessageText'));
     expect(text).toContain('Clean SW');
     expect(text).toContain('50.00 kg');
     expect(text).toContain('sardor@mtprofi.uz');
@@ -364,7 +371,7 @@ describe('real release format', () => {
       release: {
         items: [
           { ...item, productQuery: 'Clean SW', quantity: 1 },
-          { ...item, productQuery: 'Пена', quantity: 1 },
+          { ...item, productQuery: 'Кўпик', quantity: 1 },
         ],
       },
     });
@@ -372,8 +379,33 @@ describe('real release format', () => {
     await bot.handleUpdate(message('release', 1));
 
     expect(resolve).toHaveBeenCalledWith(
-      expect.objectContaining({ clientQuery: null, productQueries: ['Пена'], clients: [] }),
+      expect.objectContaining({ clientQuery: null, productQueries: ['Кўпик'], clients: [] }),
     );
+  });
+
+  it('matches catalog names and nicknames without asking the model', async () => {
+    const { bot, sent, resolve } = setup({
+      products: [
+        product(5, 'Ликра КуФит Плус'),
+        product(11, 'Лимукра Панзен Фит'),
+        product(26, 'Oxy Foam'),
+      ],
+      release: {
+        items: ['Панзенфит', 'Куфит плюс', 'Пена'].map((productQuery) => ({
+          ...item,
+          productQuery,
+          quantity: 100,
+        })),
+      },
+    });
+
+    await bot.handleUpdate(message('release', 1));
+
+    expect(resolve).not.toHaveBeenCalled();
+    const summary = textOf(sent[0]);
+    expect(summary).toContain('Лимукра Панзен Фит');
+    expect(summary).toContain('Ликра КуФит Плус');
+    expect(summary).toContain('Oxy Foam');
   });
 
   it('asks instead of falling back when the named salesperson is unknown', async () => {

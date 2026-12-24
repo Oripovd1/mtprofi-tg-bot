@@ -130,6 +130,54 @@ export function matchClients(query: string, candidates: BotClient[]): ClientMatc
   return { status: 'ambiguous', candidates: candidates.slice(0, 8) };
 }
 
+/**
+ * What the group calls products, mapped to their ERP catalog names.
+ */
+export const PRODUCT_NICKNAMES: ReadonlyArray<{ nicknames: string[]; products: string[] }> = [
+  { nicknames: ['Пена', 'До дойка'], products: ['Oxy Foam'] },
+  { nicknames: ['ЗЦМ'], products: ['Евролак Грин'] },
+  { nicknames: ['Кислота'], products: ['Clean SW'] },
+  { nicknames: ['Щелоч', 'Щелочной'], products: ['Supper Clean AW', 'Star Clean AW'] },
+  { nicknames: ['50х'], products: ['Effective Barrier 50x'] },
+  { nicknames: ['Йод 25и'], products: ['Barrier 25i'] },
+  { nicknames: ['Биотин Хефе'], products: ['Лир Биотин Актив Хефе'] },
+];
+
+/** `normalizeForMatch` that also ignores the group's ю/u and х/h spelling differences. */
+function looseKey(text: string): string {
+  return normalizeForMatch(text).replace(/yu/g, 'u').replace(/x/g, 'h');
+}
+
+/**
+ * Finds catalog products by nickname, or by whole words of the name, ignoring spaces
+ * ("Панзенфит" is "Лимукра Панзен Фит").
+ */
+export function catalogProductMatches(query: string, catalog: BotProduct[]): BotProduct[] {
+  const key = looseKey(query);
+  const wanted = key.replace(/ /g, '');
+  if (!wanted) {
+    return [];
+  }
+
+  const aliases = PRODUCT_NICKNAMES.find((entry) =>
+    entry.nicknames.some((nickname) => looseKey(nickname) === key),
+  );
+  if (aliases) {
+    const names = new Set(aliases.products.map(looseKey));
+    const found = catalog.filter((product) => names.has(looseKey(product.name)));
+    if (found.length > 0) {
+      return found;
+    }
+  }
+
+  return catalog.filter((product) => {
+    const words = looseKey(product.name).split(' ');
+    return words.some((_word, start) =>
+      words.slice(start).some((_end, i) => words.slice(start, start + i + 1).join('') === wanted),
+    );
+  });
+}
+
 export type ProductMatchResult =
   | { status: 'resolved'; product: BotProduct }
   | { status: 'no_price'; product: BotProduct }

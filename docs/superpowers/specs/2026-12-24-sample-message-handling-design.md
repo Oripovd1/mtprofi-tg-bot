@@ -39,11 +39,14 @@ with invented client names. A message in this shape is a release even without a 
 ## 2. Matching (second model call)
 
 1. Search the ERP as now. A normalised exact match on name, SKU or company name is used directly.
-2. For all remaining product and client queries in the release, make one resolver call. It receives
+2. Match remaining products in code: by the nickname glossary, or by consecutive whole words of
+   the catalog name, ignoring spaces, Cyrillic/Latin, ю/u and х/h.
+3. For the product and client queries still unmatched, make one resolver call. It receives
    the queries, the full product catalog and client list (paged, 100 per page; only the lists
-   needed), and a nickname glossary.
-3. The resolver returns up to 8 candidate IDs per query. IDs not in the supplied lists are dropped.
-   One candidate is selected, several give buttons, none gives the existing "not found" reply.
+   needed), and the nickname glossary.
+4. The resolver returns up to 8 candidate IDs per query. IDs not in the supplied lists are dropped.
+   For products, one candidate is selected, several give buttons, none gives the existing
+   "not found" reply. A client from the resolver is always a button someone has to tap.
 
 Glossary: `Пена`, `До дойка` = Oxy Foam; `ЗЦМ` = Евролак Грин; `Кислота` = Clean SW;
 `Щелоч`, `Щелочной` = Supper Clean AW or Star Clean AW; `50х` = Effective Barrier 50x;

@@ -9,7 +9,7 @@ import {
   formatConfirmedSale,
   formatErpError,
 } from '../formatters.js';
-import { renderNextStep } from '../prompts.js';
+import { renderNextStep, replyTo } from '../prompts.js';
 
 export interface CallbackHandlerDeps {
   erp: ErpClient;
@@ -48,7 +48,7 @@ export function createCallbackHandler(deps: CallbackHandlerDeps) {
         await ctx.answerCallbackQuery({ text: 'Bu sotuv allaqachon yakunlangan.' });
         return;
       }
-      await ctx.answerCallbackQuery({ text: 'Bekor qilindi' });
+      await answerTap(ctx, 'Bekor qilindi');
       await ctx.editMessageText(formatCancelledSale(actorName), { parse_mode: 'HTML' });
       return;
     }
@@ -69,7 +69,7 @@ export function createCallbackHandler(deps: CallbackHandlerDeps) {
         await ctx.answerCallbackQuery({ text: 'Bu sotuv allaqachon yakunlangan.' });
         return;
       }
-      await ctx.answerCallbackQuery({ text: 'Mijoz tanlandi' });
+      await answerTap(ctx, 'Mijoz tanlandi');
       await renderNextStep(ctx, updated, deps.store, 'edit');
       return;
     }
@@ -89,7 +89,7 @@ export function createCallbackHandler(deps: CallbackHandlerDeps) {
       }
       if (chosen.price === null) {
         deps.store.markCancelled(draft.id);
-        await ctx.answerCallbackQuery({ text: 'Narxsiz mahsulot' });
+        await answerTap(ctx, 'Narxsiz mahsulot');
         await ctx.editMessageText(
           `⚠️ Mahsulot <b>«${escapeHtml(chosen.name)}»</b> uchun ERP tizimida amaldagi narx belgilanmagan. Sotuv bekor qilindi.`,
           { parse_mode: 'HTML' },
@@ -101,7 +101,7 @@ export function createCallbackHandler(deps: CallbackHandlerDeps) {
         await ctx.answerCallbackQuery({ text: 'Bu sotuv allaqachon yakunlangan.' });
         return;
       }
-      await ctx.answerCallbackQuery({ text: 'Mahsulot tanlandi' });
+      await answerTap(ctx, 'Mahsulot tanlandi');
       await renderNextStep(ctx, updated, deps.store, 'edit');
       return;
     }
@@ -125,7 +125,7 @@ export function createCallbackHandler(deps: CallbackHandlerDeps) {
         await ctx.answerCallbackQuery({ text: 'Bu sotuv allaqachon yakunlangan.' });
         return;
       }
-      await ctx.answerCallbackQuery({ text: 'Sotuvchi tanlandi' });
+      await answerTap(ctx, 'Sotuvchi tanlandi');
       await renderNextStep(ctx, updated, deps.store, 'edit');
       return;
     }
@@ -161,7 +161,7 @@ async function handleConfirm(
     return;
   }
 
-  await ctx.answerCallbackQuery({ text: 'ERPga yuborilmoqda...' });
+  await answerTap(ctx, 'ERPga yuborilmoqda...');
 
   let result: CreateSaleResult;
   try {
@@ -190,7 +190,7 @@ async function handleConfirm(
     deps.store.releaseConfirmLock(locked.id);
     await ctx.reply(formatErpError(error), {
       parse_mode: 'HTML',
-      reply_parameters: { message_id: locked.sourceMessageId },
+      reply_parameters: replyTo(locked.sourceMessageId),
     });
     return;
   }
@@ -203,8 +203,27 @@ async function handleConfirm(
   } catch {
     await ctx.reply(confirmedText, {
       parse_mode: 'HTML',
-      reply_parameters: { message_id: locked.sourceMessageId },
+      reply_parameters: replyTo(locked.sourceMessageId),
     });
+  }
+}
+
+/**
+ * For taps that change the draft. The toast is cosmetic: letting it throw would skip the
+ * work that follows, leaving stale buttons or a locked draft.
+ */
+async function answerTap(ctx: Context, text: string): Promise<void> {
+  try {
+    await ctx.answerCallbackQuery({ text });
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        level: 'warn',
+        event: 'callback_answer_failed',
+        updateId: ctx.update.update_id,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
   }
 }
 

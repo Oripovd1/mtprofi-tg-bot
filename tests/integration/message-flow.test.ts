@@ -191,6 +191,10 @@ describe('Bot message & selection flow', () => {
     expect(apiCalls).toHaveLength(1);
     expect(apiCalls[0]?.method).toBe('sendMessage');
     expect(String(apiCalls[0]?.payload.text)).toContain('Sotuvchi');
+    expect(apiCalls[0]?.payload.reply_parameters).toEqual({
+      message_id: 42,
+      allow_sending_without_reply: true,
+    });
 
     // Worker replies to prompt message 1000 with salesperson name
     await bot.handleUpdate(
@@ -408,6 +412,10 @@ describe('Bot message & selection flow', () => {
 
     await bot.handleUpdate(makeGroupMessageUpdate('Azizga 1 ta', { messageId: 301 }));
     expect(String(apiCalls[0]?.payload.text)).toContain('tahlil qilishda xatolik');
+    expect(apiCalls[0]?.payload.reply_parameters).toEqual({
+      message_id: 301,
+      allow_sending_without_reply: true,
+    });
 
     await bot.handleUpdate(makeGroupMessageUpdate('Unknown Clientga 1 ta', { messageId: 302 }));
     expect(String(apiCalls[1]?.payload.text)).toContain('topilmadi');

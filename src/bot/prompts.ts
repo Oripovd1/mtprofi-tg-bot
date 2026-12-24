@@ -4,6 +4,11 @@ import { escapeHtml, formatSaleSummary } from './formatters.js';
 
 export type RenderMode = 'reply' | 'edit';
 
+/** `reply_parameters` for every reply: still send if the quoted message no longer exists. */
+export function replyTo(messageId: number) {
+  return { message_id: messageId, allow_sending_without_reply: true };
+}
+
 export interface NextPromptPayload {
   text: string;
   replyMarkup: InlineKeyboard;
@@ -127,9 +132,7 @@ export async function renderNextStep(
   const sent = await ctx.reply(text, {
     parse_mode: 'HTML',
     reply_markup: replyMarkup,
-    ...(replyToMessageId !== undefined
-      ? { reply_parameters: { message_id: replyToMessageId } }
-      : {}),
+    ...(replyToMessageId !== undefined ? { reply_parameters: replyTo(replyToMessageId) } : {}),
   });
   store.attachPromptMessage(draft.id, sent.message_id);
 }

@@ -18,7 +18,7 @@ export function createWebhookRequestHandler(options: WebhookServerOptions): Webh
   const webhookPath = options.webhookPath ?? '/webhook/telegram';
   // Extraction plus ERP lookups can take longer than Telegram's patience. On timeout we answer
   // 200 and let the update keep running: 'throw' would make Telegram redeliver the update and
-  // reject the request promise. Handler errors still reach bot.catch via handleUpdate.
+  // reject the request promise. Handler errors are contained by the middleware in createBot.
   const handleTelegramWebhook = webhookCallback(options.bot, 'http', {
     secretToken: options.secretToken,
     onTimeout: 'return',

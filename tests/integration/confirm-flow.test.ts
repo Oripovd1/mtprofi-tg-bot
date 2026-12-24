@@ -219,7 +219,109 @@ describe('Bot Confirm & Cancel flow', () => {
     expect(sentTexts.some((t) => t.includes('xatolik'))).toBe(false);
     const fallback = apiCalls.filter((c) => c.method === 'sendMessage').at(-1);
     expect(String(fallback?.payload.text)).toContain('SAL-2026-0042');
-    expect(fallback?.payload.reply_parameters).toEqual({ message_id: 80 });
+    expect(fallback?.payload.reply_parameters).toEqual({
+      message_id: 80,
+      allow_sending_without_reply: true,
+    });
+  });
+
+  it('still creates the sale when answering the Confirm tap fails', async () => {
+    const { bot, erp, store, apiCalls } = setupConfirmTest();
+    bot.api.config.use(async (prev, method, payload, signal) => {
+      if (method === 'answerCallbackQuery') {
+        return {
+          ok: false,
+          error_code: 400,
+          description: 'Bad Request: query is too old',
+        } as never;
+      }
+      return prev(method, payload, signal);
+    });
+    const warnLog = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await bot.handleUpdate({
+      update_id: 1,
+      message: {
+        message_id: 81,
+        date: 1733350000,
+        chat: { id: -1001234567890, type: 'supergroup', title: 'Warehouse' },
+        from: { id: 101, is_bot: false, first_name: 'Worker' },
+        text: 'Aziz Karimovga 10 ta MP-26 ketdi, sotuvchi Sardor',
+      },
+    });
+    const markup = apiCalls[0]?.payload.reply_markup as {
+      inline_keyboard: Array<Array<{ callback_data: string }>>;
+    };
+    const confirmData = markup.inline_keyboard[0]![0]!.callback_data;
+
+    await bot.handleUpdate(makeCallbackUpdate(confirmData));
+
+    expect(erp.createSale).toHaveBeenCalledTimes(1);
+    expect(store.get(confirmData.split(':')[1]!)?.status).toBe('completed');
+    expect(warnLog).toHaveBeenCalledWith(expect.stringContaining('callback_answer_failed'));
+    warnLog.mockRestore();
+  });
+
+  it('still updates the message when answering a pick or Cancel tap fails', async () => {
+    const { bot, apiCalls } = setupConfirmTest({
+      erp: {
+        getClients: vi.fn().mockResolvedValue({
+          items: [
+            { id: 12, name: 'Aziz Karimov', companyName: null, phone: null, address: null },
+            { id: 15, name: 'Azizbek Tursunov', companyName: null, phone: null, address: null },
+          ],
+          total: 2,
+        }),
+      },
+      extractor: {
+        extract: vi.fn().mockResolvedValue({
+          isWarehouseRelease: true,
+          clientQuery: 'Aziz',
+          salespersonQuery: 'Sardor',
+          saleDate: null,
+          deliveryAddress: null,
+          notes: null,
+          items: [{ productQuery: 'MP-26', quantity: 2 }],
+        }),
+      },
+    });
+    bot.api.config.use(async (prev, method, payload, signal) => {
+      if (method === 'answerCallbackQuery') {
+        return {
+          ok: false,
+          error_code: 400,
+          description: 'Bad Request: query is too old',
+        } as never;
+      }
+      return prev(method, payload, signal);
+    });
+    const warnLog = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await bot.handleUpdate({
+      update_id: 1,
+      message: {
+        message_id: 96,
+        date: 1733350000,
+        chat: { id: -1001234567890, type: 'supergroup', title: 'Warehouse' },
+        from: { id: 101, is_bot: false, first_name: 'Worker' },
+        text: 'Azizga 2 ta MP-26, sotuvchi Sardor',
+      },
+    });
+    const markup = apiCalls[0]?.payload.reply_markup as {
+      inline_keyboard: Array<Array<{ callback_data: string }>>;
+    };
+    const pickClient = markup.inline_keyboard[0]![0]!.callback_data;
+
+    await bot.handleUpdate(makeCallbackUpdate(pickClient));
+    await bot.handleUpdate(makeCallbackUpdate(`no:${pickClient.split(':')[1]}`));
+
+    const edits = apiCalls
+      .filter((c) => c.method === 'editMessageText')
+      .map((c) => String(c.payload.text));
+    expect(edits).toHaveLength(2);
+    expect(edits[0]).toContain('sardor@mtprofi.uz');
+    expect(edits[1]).toContain('bekor qilindi');
+    warnLog.mockRestore();
   });
 
   it('cancels draft without calling ERP createSale', async () => {

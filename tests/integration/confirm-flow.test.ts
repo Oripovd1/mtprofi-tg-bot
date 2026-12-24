@@ -398,12 +398,16 @@ describe('Bot Confirm & Cancel flow', () => {
     };
     const confirmData = markup.inline_keyboard[0]![0]!.callback_data;
 
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+
     await bot.handleUpdate(makeCallbackUpdate(confirmData));
     await bot.handleUpdate(makeCallbackUpdate(confirmData));
 
     expect(erp.createSale).toHaveBeenCalledTimes(2);
     const editCall = apiCalls.find((c) => c.method === 'editMessageText');
     expect(String(editCall?.payload.text)).toContain('SAL-2026-0042');
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('"event":"create_sale_failed"'));
+    errorLog.mockRestore();
   });
 
   it('handles ambiguous product and salesperson candidate selection callbacks', async () => {

@@ -194,6 +194,14 @@ async function handleConfirm(
     });
   } catch (error) {
     deps.store.releaseConfirmLock(locked.id);
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        event: 'create_sale_failed',
+        releaseKey: locked.releaseKey,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
     await ctx.reply(formatErpError(error), {
       parse_mode: 'HTML',
       reply_parameters: replyTo(locked.sourceMessageId),
